@@ -33,11 +33,11 @@ Interviewers love to blur these, so keep them separate:
 - **Abstraction** works at the design level and asks "what should the outside world see?" It is about the shape of the contract.
 - **Encapsulation** works at the implementation level and asks "how do I protect the internal state?" It is about `private`, invariants and controlled mutation.
 
-They cooperate, but they are different questions. We'll do encapsulation next, not now.
+They cooperate, but they are different questions (covered in the next section on Encapsulation).
 
 ### A leaky vs a clean abstraction
 
-Take a logger as the example (not your task domain, on purpose).
+Take a logger as an example:
 
 **Leaky:**
 
@@ -90,7 +90,7 @@ The caller states intent ("log this") and knows nothing about files, rotation or
 | Need a runtime token (e.g. NestJS DI) | `abstract class` (or an `interface` plus an injection `Symbol`) |
 | Mixed capabilities across unrelated classes | `interface` (multiple `implements` allowed) |
 
-Since you work in NestJS: `constructor(private logger: Logger)` with `Logger` as an interface does not work for DI, because the type vanishes at runtime. That is why Nest codebases often use abstract classes as injection tokens.
+For example, in NestJS: `constructor(private logger: Logger)` with `Logger` as an interface does not work for DI, because the type vanishes at runtime. That is why Nest codebases often use abstract classes as injection tokens.
 
 Don't reach for `abstract class` just because "OOP". If the implementations share nothing, you've bought a single-inheritance restriction for no benefit.
 
@@ -103,13 +103,13 @@ Don't reach for `abstract class` just because "OOP". If the implementations shar
 
 ### Common mistakes interviewers poke at
 
-- Leaky abstraction (above).
-- Premature abstraction. An interface with one implementation and no foreseeable second one is just indirection.
-- Fat contracts. Methods that only some implementations can honestly support (this leads into ISP and LSP later, so just notice it for now).
-- Abstracting the wrong axis. You split on what looks similar today, not on what varies over time.
-- Throwing "not supported" in an implementation. That means your contract lied.
+- **Leaky abstraction** (above).
+- **Premature abstraction.** An interface with one implementation and no foreseeable second one is just indirection.
+- **Fat contracts.** Methods that only some implementations can honestly support (this connects directly to ISP and LSP in SOLID).
+- **Abstracting the wrong axis.** You split on what looks similar today, not on what varies over time.
+- **Throwing "not supported" in an implementation.** That means your contract lied.
 
-### Abstraction – Interview Questions & Answers
+### Interview Questions & Answers
 
 **1. What is a leaky abstraction?**
 
@@ -153,7 +153,7 @@ Encapsulation means bundling data with the behaviour that operates on it, and co
 
 An invariant looks like this: "balance is never negative", "an order can't ship before it's paid", "a stock count is never below zero". If those rules are enforced in one place (the class itself), you can trust every instance. If they are enforced by callers remembering to check, they aren't invariants, just conventions, and conventions break.
 
-Recall the split from last topic:
+Recall the split from Abstraction:
 
 - **Abstraction** asks what the outside world should see (the shape of the contract).
 - **Encapsulation** asks how the object protects its state behind that contract.
@@ -258,15 +258,7 @@ Two points interviewers like:
 - **Return copies or read-only views** of internal collections.
 - **Fail loudly.** An illegal operation should throw (or return an explicit result). Silently ignoring it hides bugs.
 
-### What interviewers poke at
-
-- "Your field is private, but your getter returns the array. Is it encapsulated?"
-- "What's the difference between `private` and `#` in TypeScript, and when does it matter?"
-- "Does `readonly` make this object immutable?"
-- "You have a getter and a setter for every field. What did encapsulation buy you?"
-- "Where is this invariant enforced? What if someone constructs the object directly?"
-
-### Encapsulation – Interview Questions & Answers
+### Interview Questions & Answers
 
 **1. Your field is private, but your getter returns the internal array. Is it encapsulated?**
 
@@ -312,7 +304,7 @@ For example, if a wallet cannot have a negative balance, validate the opening ba
 
 This ensures every instance starts and remains in a valid state.
 
-> **Remember this for interviews:** Encapsulation means protecting an object's internal state and enforcing its invariants by controlling how outside code can access and modify that state.
+> **Remember:** Encapsulation means protecting an object's internal state and enforcing its invariants by controlling how outside code can access and modify that state.
 
 ---
 
@@ -322,7 +314,7 @@ This ensures every instance starts and remains in a valid state.
 
 Inheritance lets a class (the subclass) take on the structure and behaviour of another class (the base class) and then extend or specialise it. It gives you two things at once, and keeping them apart is the key to this topic:
 
-- **Subtyping (`is-a`).** A `Manager` can be used anywhere an `Employee` is expected. This is the part that enables polymorphism, which is our next topic.
+- **Subtyping (`is-a`).** A `Manager` can be used anywhere an `Employee` is expected. This is the part that enables polymorphism, which is the next topic.
 - **Code reuse.** The subclass gets the parent's fields and methods for free.
 
 Beginners reach for inheritance for reason 2. Good designers use it only when reason 1 is true, and treat 2 as a bonus. If you want reuse but the `is-a` statement is false ("a `Stack` is an `Array`"), inheritance is the wrong tool. Composition is the alternative, and it gets its own topic later.
@@ -385,7 +377,7 @@ The subclass depends on how the parent works internally, not just on what it pro
 
 **2. It can break encapsulation.**
 
-Remember the invariants from last topic? Here is how inheritance undermines them:
+Remember the invariants from Encapsulation? Here is how inheritance undermines them:
 
 ```ts
 class Stack<T> extends Array<T> {
@@ -413,11 +405,11 @@ Changing from `extends` to something else later forces every caller of the subty
 Use it when all of these hold:
 
 - The `is-a` is true and stays true: every `Manager` is, at all times, an `Employee`.
-- A subclass can honour everything the base promises. It never needs to throw "not supported" or weaken the base's rules. This is the Liskov Substitution Principle, which we'll do properly in SOLID. For now: if a subclass has to break a base rule to exist, it shouldn't extend that base.
+- A subclass can honour everything the base promises. It never needs to throw "not supported" or weaken the base's rules. This is the Liskov Substitution Principle (covered in SOLID): if a subclass has to break a base rule to exist, it shouldn't extend that base.
 - The base is designed to be extended, with its shared rules in one place and the variable parts clear.
 - The hierarchy is shallow and stable.
 
-Otherwise, prefer composition (a topic coming up).
+Otherwise, prefer composition (covered in the final OOP section).
 
 ### Design guidance
 
@@ -428,16 +420,7 @@ Otherwise, prefer composition (a topic coming up).
 - Prefer a shallow hierarchy, and make the base abstract if it isn't a complete concept on its own.
 - Always use `override` (with `noImplicitOverride` on).
 
-### What interviewers poke at
-
-- "When would you choose composition over inheritance? Give me an example where inheritance looked right but wasn't."
-- "What happens if you call an overridable method in a constructor?"
-- "Explain the fragile base class problem."
-- "`Stack extends Array`: what's wrong with it?"
-- "In TypeScript, what is `extends` giving you that `implements` doesn't?"
-- "Your subclass needs to read the base's private data. What are your options, and what does each cost?"
-
-### Inheritance – Interview Questions & Answers
+### Interview Questions & Answers
 
 **1. When would you choose composition over inheritance? Give an example where inheritance looked right but wasn't.**
 
@@ -488,7 +471,9 @@ class Animal {
 }
 
 class Dog extends Animal {} // Gets eat() automatically
+```
 
+```ts
 interface Animal {
   eat(): void;
 }
@@ -518,7 +503,7 @@ You have three main options:
 
 Polymorphism means **one interface, many behaviours**: the caller sends the same message to different objects, and each responds in its own way. The caller never asks "what kind are you?". It just asks "do your thing".
 
-This is the payoff for everything so far. Abstraction gave you the contract, inheritance (or `implements`) gave you several things that honour it, and polymorphism is the moment the caller uses that fact. Last review ended on exactly this: a loop over a shared contract that works for any worker you add later, with no `instanceof`.
+This is the payoff for everything so far. Abstraction gave you the contract, inheritance (or `implements`) gave you several things that honour it, and polymorphism is the moment the caller uses that fact. The Inheritance example ended on exactly this: a loop over a shared contract that works for any employee variant you add later, with no `instanceof`.
 
 The test is familiar: can I add a new variant without editing the code that uses the contract?
 
@@ -545,7 +530,7 @@ class Counter {
   inc() { this.n++; }
 }
 const c = new Counter();
-button.onClick(c.inc);      // `this` is no longer c, so this breaks
+button.onClick(c.inc);           // `this` is no longer c, so this breaks
 button.onClick(() => c.inc());   // fine
 ```
 
@@ -586,12 +571,12 @@ Choose by asking what will grow. If new variants keep arriving (payment methods,
 ### Designing it well
 
 - The contract's input must carry enough for the most demanding variant. If one rule needs the item count and the contract only passes the total, you'll be tempted to add a type check or widen the contract later. Find the real needs before you fix the signature.
-- Put rules that apply to every variant in the caller, once. Say every discount must never push a total below zero. If each implementation clamps for itself, you rely on every future author remembering, which is the same "convention, not invariant" problem as the `super` call last time. Enforce it where all variants pass through.
+- Put rules that apply to every variant in the caller, once. Say every discount must never push a total below zero. If each implementation clamps for itself, you rely on every future author remembering, which is the same "convention, not invariant" problem as the `super` call discussed in Inheritance. Enforce it where all variants pass through.
 - Callers never branch on type. No `instanceof`, no type string, no `if (x.constructor.name === ...)`.
 - Variants must be substitutable. If one implementation throws "not supported" or returns something that breaks the caller's assumptions, the polymorphism is lying. This is the Liskov principle, and it's the bridge into SOLID.
 - Don't build a hierarchy for one variant. Polymorphism needs at least two real implementations that differ in behaviour.
 
-### Polymorphism – Interview Questions & Answers
+### Interview Questions & Answers
 
 **1. When would you replace a switch with polymorphism? When not?**
 
@@ -630,13 +615,13 @@ No. Moving a switch into a class doesn't make it polymorphism.
 
 True polymorphism means the actual object's implementation determines the behaviour, without the caller checking its type.
 
-> **Remember this one-liner for interviews:** Polymorphism allows us to write code against a common contract while letting different implementations provide their own behaviour.
+> **Remember:** Polymorphism allows us to write code against a common contract while letting different implementations provide their own behaviour.
 
 ---
 
 ## 5. Composition vs Inheritance
 
-This is the last OOP topic, and it ties the previous four together. You've already met both halves of it: `Stack extends Array` was wrong because the `is-a` was false, and `Intern` forgetting `super` was the fragile base class problem. Now we turn those warnings into a design rule.
+This is the last OOP topic, and it ties the previous four together. You've already met both halves of it: `Stack extends Array` was wrong because the `is-a` was false, and a subclass relying on `Base.addAll()` calling `this.add()` internally was the fragile base class problem. Now we turn those warnings into a design rule.
 
 ### The two relationships
 
@@ -715,7 +700,7 @@ Because the collaborators come in through the constructor and are typed as contr
 
 ### The Stack, fixed
 
-Last time `Stack extends Array` exposed `splice` and `sort`. The composed version:
+Earlier, `Stack extends Array` exposed `splice` and `sort`. The composed version:
 
 ```ts
 class Stack<T> {
@@ -733,11 +718,11 @@ You expose only the operations a stack promises, and you decide what appears. Th
 Use it when all of these hold:
 
 - The `is-a` is genuinely true and will stay true.
-- The subclass can honour everything the base promises (Liskov, which is coming next).
+- The subclass can honour everything the base promises (Liskov, covered in SOLID).
 - The base was designed for extension, and the hierarchy stays shallow.
 - You really are modelling a type hierarchy, not just reusing code.
 
-`Manager extends Employee` from last topic qualifies. The honest summary: **inheritance for substitutable types, composition for reusing behaviour.** And note that when you only need a shared contract with no shared code, you use `implements`, which gives the polymorphism without the coupling.
+`Manager extends Employee` from Inheritance qualifies. The honest summary: **inheritance for substitutable types, composition for reusing behaviour.** And note that when you only need a shared contract with no shared code, you use `implements`, which gives the polymorphism without the coupling.
 
 ### TypeScript notes
 
@@ -750,21 +735,12 @@ Use it when all of these hold:
 
 - Holding the concrete class instead of the contract. You've composed, but you can't swap anything.
 - Over-composition: twenty tiny classes for something that never varies. Compose along axes that actually change, not "just in case".
-- The god-constructor: a class needing eight injected collaborators is usually doing too much (an SRP smell, coming up).
+- The god-constructor: a class needing eight injected collaborators is usually doing too much (a Single Responsibility Principle smell, covered in SOLID).
 - Leaking the parts through getters.
 
-### Composition – Interview Questions & Answers
+### Interview Questions & Answers
 
-**Questions interviewers ask:**
-
-- "Why favour composition over inheritance? Give a concrete example where inheritance goes wrong."
-- "Explain the fragile base class problem."
-- "You have three independent features that vary. How many classes do you need with inheritance? With composition?"
-- "When is inheritance the right call?"
-- "How does composition help testing?"
-- "What's the difference between composition, aggregation and association?" (Short version: composition means the parent owns the part's lifetime, aggregation means it merely holds a reference to something that lives independently, and association is a looser "uses". Interviewers ask this as a vocabulary check.)
-
-**1. Why favour composition over inheritance?**
+**1. Why favour composition over inheritance? Give a concrete example where inheritance goes wrong.**
 
 Composition provides flexibility and reduces tight coupling. For example, a game character can have different movement and attack behaviours without creating separate subclasses for every combination.
 
@@ -772,10 +748,10 @@ Composition provides flexibility and reduces tight coupling. For example, a game
 
 It occurs when a child class depends on the internal implementation details of its parent. If the parent implementation changes, the child can break unexpectedly.
 
-**3. Three independent features that vary. How many classes?**
+**3. You have three independent features that vary. How many classes do you need with inheritance? With composition?**
 
-- Inheritance: Potentially \(3 \times 3 \times 3 = 27\) classes.
-- Composition: \(3 + 3 + 3 = 9\) behaviour classes.
+- Inheritance: Potentially $3 \times 3 \times 3 = 27$ classes.
+- Composition: $3 + 3 + 3 = 9$ behaviour classes.
 
 Composition avoids creating a class for every combination.
 
@@ -787,8 +763,10 @@ When there is a genuine `is-a` relationship, the child can honour the parent's c
 
 Dependencies can be injected through constructors. During testing, we can pass fake objects instead of real dependencies, allowing us to test classes independently.
 
-**6. Difference between composition, aggregation and association?**
+**6. What's the difference between composition, aggregation and association?**
 
-- **Association:** Objects interact with or know about each other.
-- **Aggregation:** One object holds another, but both have independent lifetimes.
+- **Association:** Objects interact with or know about each other (a looser "uses" relationship).
+- **Aggregation:** One object holds a reference to another, and both have independent lifetimes.
 - **Composition:** One object owns another, and the contained object's lifetime depends on the owner.
+
+> **Remember:** Favour composition over inheritance: use inheritance for genuinely substitutable `is-a` type hierarchies, and composition for reusing and swapping behaviour.

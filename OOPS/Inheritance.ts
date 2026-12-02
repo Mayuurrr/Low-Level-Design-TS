@@ -11,7 +11,7 @@ class Employee {
       throw new Error("Id cannot be empty");
     }
     if (!Number.isSafeInteger(salaryInPaise) || salaryInPaise < 0) {
-      throw new Error("Salary must be a positive integer");
+      throw new Error("Salary must be a non-negative integer");
     }
     this.name = name;
     this.id = id;
@@ -31,7 +31,7 @@ class Developer extends Employee {
   private readonly monthlyAllowance: number;
   constructor(name : string, id : string, salaryInPaise: number, monthlyAllowance : number) {
     if (!Number.isSafeInteger(monthlyAllowance) || monthlyAllowance < 0) {
-      throw new Error("monthlyAllowance must be a positive integer");
+      throw new Error("monthlyAllowance must be a non-negative integer");
     }
     super(name, id, salaryInPaise);
     this.monthlyAllowance = monthlyAllowance;
@@ -46,7 +46,7 @@ class Manager extends Employee {
   private readonly reports: Map<string, Employee> = new Map();
   constructor(name : string, id : string, salaryInPaise: number, bonusPerReport : number) {
     if (!Number.isSafeInteger(bonusPerReport) || bonusPerReport < 0) {
-      throw new Error("bonusPerReport must be a non-negative safe integer");
+      throw new Error("bonusPerReport must be a non-negative integer");
     }
     super(name, id, salaryInPaise);
     this.bonusPerReport = bonusPerReport;

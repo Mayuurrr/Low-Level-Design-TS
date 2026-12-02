@@ -60,7 +60,7 @@ const channels: NotificationChannel[] = [
   new PushChannel()
 ];
 
-async function notifyOrderShipped(channel: NotificationChannel, user: User,orderId: string): Promise<void> {
+async function notifyOrderShipped(channel: NotificationChannel, user: User, orderId: string): Promise<void> {
   const notification: NotificationPayload = {
     subject: `Order ${orderId} Shipped`,
     message: `Hi ${user.name}, your order ${orderId} has been shipped!`
@@ -74,7 +74,7 @@ async function main(): Promise<void> {
     try {
       await notifyOrderShipped(channel, user, "ORD101");
     } catch (error) {
-      console.error("NotificationPayload failed:", error);
+      console.error("Notification failed:", error);
     }
   }
 }
