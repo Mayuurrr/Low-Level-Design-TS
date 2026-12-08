@@ -1,4 +1,44 @@
-export {};
+/**
+ * TOPIC 4: POLYMORPHISM
+ *
+ * TASK
+ * At checkout, a shop applies ONE discount: whichever rule gives the customer the
+ * biggest saving for that cart. Rules will keep being added by the marketing team.
+ *
+ * Input type (fixed, don't change it):
+ *   interface Cart { readonly subtotalInPaise: number; readonly itemCount: number; }
+ *
+ * RULES TO IMPLEMENT
+ * - PercentageOff(percent): e.g. 10% off the subtotal.
+ * - FlatOff(amountInPaise): a fixed amount off.
+ * - BulkDiscount(minItems, percent): `percent` off, but only if the cart has at least
+ *   minItems items. Otherwise it gives nothing.
+ *
+ * CHECKOUT: applyBestDiscount(cart, rules) returns the winning rule's label, the discount
+ * amount, and the final total.
+ *
+ * CONSTRAINTS
+ * 1. Money is integer paise. Decide how percentage results are rounded and keep that
+ *    decision in one place.
+ * 2. applyBestDiscount must NOT import or mention any concrete rule, must NOT use
+ *    instanceof, typeof or any if/switch on a rule's kind, and rules must NOT carry a
+ *    type/kind string for anyone to branch on.
+ * 3. A discount must never exceed the subtotal (a flat Rs100 off a Rs60 cart gives Rs60
+ *    off, not a negative total). Decide WHERE this rule lives and justify it.
+ * 4. applyBestDiscount should return something sensible when `rules` is empty.
+ * 5. Choose interface or abstract class for the rule contract and justify it.
+ *
+ * DEMO
+ * - A small cart (under 10 items) and a large cart (10 or more), each run against all
+ *   three rules. Print the winner and final total for each.
+ * - Extension proof: AFTER all of the above code, add a fourth rule, FestivalOff (15% off,
+ *   capped at a maximum saving), in its own block and run it through the same
+ *   applyBestDiscount call. You may NOT edit any earlier code to make it work.
+ *
+ * SUBMIT: code, demo output, 1-2 lines on design choices (where "never exceed subtotal"
+ * lives and why; AND one place where you would use a discriminated union + switch
+ * instead of polymorphism, with the reason).
+ */
 
 /** All monetary values are non-negative safe integers in paise. */
 interface Cart {
@@ -202,6 +242,8 @@ function main(): void {
 }
 
 main();
+
+export {};
 
 /*
 Expected output:

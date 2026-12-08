@@ -1,4 +1,48 @@
-export {};
+/**
+ * SOLID 1: SINGLE RESPONSIBILITY PRINCIPLE (SRP)
+ *
+ * TASK
+ * Refactor this class, which violates SRP:
+ *
+ *   class UserRegistration {
+ *     private users: { email: string; passwordHash: string }[] = [];
+ *
+ *     register(email: string, password: string): void {
+ *       if (!email.includes("@")) throw new Error("Invalid email");
+ *       if (password.length < 8) throw new Error("Password too short");
+ *       if (this.users.some(u => u.email === email)) throw new Error("Already registered");
+ *
+ *       // stand-in for real password hashing
+ *       const passwordHash = "hash:" + password.split("").reverse().join("");
+ *       this.users.push({ email, passwordHash });
+ *
+ *       console.log(`Sending welcome email to ${email}: Welcome aboard!`);
+ *       console.log(`[AUDIT] ${new Date().toISOString()} user registered: ${email}`);
+ *     }
+ *   }
+ *
+ * CONSTRAINTS
+ * 1. Split it so each unit has exactly ONE reason to change. Above each one, write a
+ *    one-line comment `// Changes when: ...` naming who or what would force a change.
+ * 2. RegistrationService.register(email, password) keeps the same signature and external
+ *    behaviour. It only ORCHESTRATES: it calls its collaborators in order and contains no
+ *    validation rules, hashing, storage, email text or log formatting of its own.
+ * 3. The service holds its collaborators as contracts, passed in through the constructor.
+ * 4. Don't over-split: roughly 4-6 units. Justify any class that exists for a single
+ *    trivial line.
+ * 5. Decide where the duplicate-email check lives, and justify it.
+ *
+ * DEMO
+ * - The happy path plus all three failure cases, each caught and printed.
+ * - A test with hand-written FAKES proving the service calls collaborators in the right
+ *   order (e.g. the email sender is NOT called when validation fails).
+ * - Change-request proof: run the service with a second password hasher passed in, WITHOUT
+ *   editing RegistrationService. In your notes, state which single class you would edit for
+ *   "switch the hashing algorithm" and for "change the welcome email wording".
+ *
+ * SUBMIT: code, demo output, 1-2 lines on design choices (the reason to change for each
+ * class, and where the duplicate-email check lives and why).
+ */
 
 type User = { readonly email: string; readonly passwordHash: string };
 type EmailMessage = { readonly subject: string; readonly body: string };
@@ -278,6 +322,8 @@ async function main(): Promise<void> {
 }
 
 await main();
+
+export {};
 
 /*
 Expected output:

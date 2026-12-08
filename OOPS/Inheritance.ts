@@ -1,4 +1,39 @@
-export {};
+/**
+ * TOPIC 3: INHERITANCE
+ *
+ * TASK
+ * An HR tool computes monthly pay for staff. Model the staff with inheritance.
+ *
+ * CLASSES
+ * - Employee: has name and id (neither may change after construction) and a base salary
+ *   in paise. It can compute calculateMonthlyPay(): number and describe itself as a string
+ *   like "Asha (E101): 85000000 paise".
+ * - Developer extends Employee: pay = base salary + a fixed monthly allowance supplied at
+ *   construction.
+ * - Manager extends Employee: pay = base salary + (bonus-per-report x number of direct
+ *   reports). A manager can addReport(employee). A manager can't be their own report.
+ *
+ * CONSTRAINTS
+ * 1. The base owns its rules. Validating name, id and salary (a non-negative safe integer)
+ *    happens ONCE, in Employee. Subclasses validate only their own fields.
+ * 2. baseSalary is private in Employee. Subclasses must compute pay via
+ *    super.calculateMonthlyPay(), not by reading the salary themselves.
+ * 3. Use the `override` keyword. If you use `protected` anywhere, justify it. Default: none.
+ * 4. describe() lives ONLY in Employee and must produce the right pay for every subclass
+ *    without being overridden.
+ * 5. Choose whether Employee is abstract or concrete, and justify it.
+ * 6. A manager's list of reports must not be mutable from outside.
+ *
+ * DEMO
+ * - One developer and one manager (two reports, one of them the developer), put in an
+ *   Employee[] and print describe() for each.
+ * - A line that fails to compile (// @ts-expect-error) showing a subclass cannot touch
+ *   baseSalary directly.
+ * - Show the self-report rule failing.
+ *
+ * SUBMIT: code, demo output, 1-2 lines on design choices (abstract vs concrete Employee,
+ * AND name one kind of worker you would NOT model as a subclass of Employee, with the reason).
+ */
 
 function assertNonNegativeSafeInteger(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -169,6 +204,8 @@ function main(): void {
 }
 
 main();
+
+export {};
 
 /*
 Expected output:

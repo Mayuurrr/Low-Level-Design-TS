@@ -1,4 +1,33 @@
-export {};
+/**
+ * TOPIC 2: ENCAPSULATION
+ *
+ * TASK
+ * A food-delivery app has a customer Wallet. Customers top it up, and it pays for orders.
+ * Build the Wallet class so that it is IMPOSSIBLE for outside code to put it into an
+ * invalid state.
+ *
+ * RULES (invariants)
+ * - Balance can never go negative.
+ * - Top-up and debit amounts must be positive.
+ * - A debit larger than the balance is rejected.
+ * - The transaction history (a record of every top-up and debit) can only grow through
+ *   the wallet's own operations. Nobody outside can edit, remove or reorder it.
+ * - A new wallet may start with an opening balance, but not a negative one.
+ *
+ * CONSTRAINTS
+ * 1. No public balance field and no setBalance of any kind.
+ * 2. Outside code can READ the balance and history but has no path (in normal,
+ *    type-checked TypeScript) to change either except through your operations.
+ * 3. Choose private or # for the internals, and justify it.
+ * 4. Demo: run a few legal operations, then show each of these FAILING:
+ *      - `wallet.balance = 999` as a line that fails to compile (// @ts-expect-error)
+ *      - an illegal debit (overdraw), caught and logged
+ *      - an attempt to modify the history you get back (push/pop), then print the
+ *        wallet's real history to prove it was not affected
+ *
+ * SUBMIT: code, demo output, 1-2 lines on design choices (private vs #, and what exactly
+ * you return for the history and why).
+ */
 
 type Transaction = Readonly<{
   type: "CREDIT" | "DEBIT";
@@ -137,6 +166,8 @@ function main(): void {
 }
 
 main();
+
+export {};
 
 /*
 Expected output:

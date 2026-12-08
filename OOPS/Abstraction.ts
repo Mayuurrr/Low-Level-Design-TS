@@ -1,4 +1,32 @@
-export {};
+/**
+ * TOPIC 1: ABSTRACTION
+ *
+ * TASK
+ * An e-commerce app needs to notify users that their order has shipped. Users can be
+ * notified through Email, SMS, or Push. The app code that triggers the notification
+ * must not know or care which one it is using.
+ *
+ * Starting data:
+ *   interface User { name: string; email: string; phone: string; deviceToken: string; }
+ *
+ * CONSTRAINTS
+ * 1. Design an abstraction for a notification channel. Choose interface or abstract
+ *    class, and justify it.
+ * 2. Implement three concrete channels: Email, SMS, Push. Sending is faked with console.log.
+ * 3. Each channel's quirks stay INSIDE the channel:
+ *      - Email builds a subject line and an HTML body.
+ *      - SMS truncates the message to 160 characters.
+ *      - Push needs the user's device token.
+ * 4. The method signature the caller uses must be identical for all three channels.
+ * 5. Write notifyOrderShipped(channel, user, orderId). It must NOT import or mention any
+ *    concrete channel class, and must NOT use instanceof, typeof, or any if/switch on
+ *    channel type.
+ * 6. Demo: run notifyOrderShipped over all three channels in a loop. The loop must keep
+ *    working, with notifyOrderShipped unchanged, if a fourth channel is added later.
+ *
+ * SUBMIT: code, a small runnable demo, 1-2 lines on design choices (interface vs
+ * abstract class, and what you chose to hide inside the channels).
+ */
 
 interface User {
   readonly name: string;
@@ -203,6 +231,8 @@ async function main(): Promise<void> {
 }
 
 await main();
+
+export {};
 
 /*
 Expected output:

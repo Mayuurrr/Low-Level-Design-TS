@@ -1,4 +1,39 @@
-export {};
+/**
+ * TOPIC 5: COMPOSITION vs INHERITANCE
+ *
+ * TASK
+ * Build a small logging system. A log call has a level and a message. Three things vary
+ * INDEPENDENTLY of each other:
+ * - Format: PlainTextFormatter produces `[ERROR] disk full`.
+ *           JsonFormatter produces `{"level":"ERROR","message":"disk full"}`.
+ * - Destination: ConsoleDestination prints the line.
+ *                MemoryDestination stores lines in an array (stand-in for a file).
+ * - Minimum level: the logger drops anything below a configured level.
+ *                  Levels in order: DEBUG < INFO < ERROR.
+ *
+ * CONSTRAINTS
+ * 1. Logger is ONE concrete class, built from a formatter, a destination and a minimum
+ *    level, all passed through the constructor. No subclass of Logger exists, and there
+ *    must be no class named like JsonConsoleLogger.
+ * 2. Formatter and Destination are contracts with at least two implementations each.
+ *    Logger mentions no concrete one and uses no instanceof.
+ * 3. The collaborators inside Logger are private readonly and NOT exposed.
+ * 4. Every combination (2 formats x 2 destinations) must work using only those four classes.
+ * 5. Test by composition: give Logger a hand-written FAKE destination (an object literal,
+ *    not MemoryDestination) and verify exactly which lines it sent, without capturing console.
+ * 6. Validate level input so a bad level can't get through.
+ *
+ * DEMO
+ * - All four format x destination combinations, each logging one INFO and one ERROR.
+ * - A logger with minimum level ERROR receiving a DEBUG and an INFO, showing both dropped.
+ * - The fake-destination check from constraint 5, printing PASS/FAIL.
+ *
+ * SUBMIT: code, demo output, 1-2 lines on design choices (how many classes an
+ * inheritance-based design would need and why; AND one case where you would still
+ * choose inheritance).
+ *
+ * (The WARN level was added later, in the refactor round.)
+ */
 
 const LEVELS = ["DEBUG", "INFO", "WARN", "ERROR"] as const;
 type Level = typeof LEVELS[number];
@@ -223,6 +258,8 @@ async function main(): Promise<void> {
 }
 
 await main();
+
+export {};
 
 /*
 Expected output:
