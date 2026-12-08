@@ -63,6 +63,13 @@ The balance: split along real axes of change, not hypothetical ones. If two thin
 - A file/module is a unit of SRP too. A 1,500-line `utils.ts` has no single reason to change.
 - The orchestrating class (a service, a use case) legitimately depends on several collaborators. Its single responsibility is coordination, and it should contain no domain rules of its own.
 
+### What I Got Wrong the First Time
+
+- **Identity drift across collaborators:** `InMemoryUserRepository` trimmed and lowercased the email, while `RegistrationService` forwarded the raw email to `EmailTemplate`, `EmailSender`, and `AuditRecorder`. Canonicalising email in one shared helper prevents storage and notifications from disagreeing.
+- **Swallowing failures with `console.error`:** Using `Promise.allSettled` and logging with `console.error` inside `RegistrationService` coupled a domain service to `console` and hid delivery/audit failures from callers and tests. Injecting an `ErrorReporter` keeps failure handling observable without coupling to a logger.
+- **Template failure after persistence:** Building the welcome message *after* `repository.save()` meant a template error left the user persisted while telling the caller registration failed. Preparing the message before saving avoids partial registration.
+- **Weak input checks:** Checking only `email.includes("@")` and `password.length >= 8` accepted `"@"`, `"a b@c"`, and `"        "`.
+
 ### Interview Questions & Answers
 
 **1. State SRP. Is "a class should do only one thing" correct?**
@@ -71,7 +78,9 @@ SRP says a class should have only one reason to change. "A class should do only 
 
 **2. A class validates, hashes, saves and emails. Refactor it. Where does the duplicate-email check go?**
 
-I would separate these responsibilities into a validation service, password hasher, user repository and email service. The user service would coordinate them. The duplicate-email check belongs in the user service because it is a business rule for user registration. The repository can perform the database lookup.
+Separate the responsibilities into a credential validator, password hasher, user repository, email template, email sender, and audit recorder, coordinated by a registration service.
+
+Enforce uniqueness inside the **repository's `save()`** (throwing `DuplicateEmailError` on conflict) rather than doing a check-then-act `findByEmail()` in the service before `save()`. A separate check-then-act in the service introduces a race condition when two concurrent requests register the same email at the same time; the persistence layer owns the atomic uniqueness constraint.
 
 **3. Can SRP be taken too far? How do you decide where to stop?**
 

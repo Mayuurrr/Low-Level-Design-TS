@@ -1,0 +1,11 @@
+{
+  "name": "low-level-design-ts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Low-Level Design (LLD) notes and runnable TypeScript examples for OOP, SOLID, Design Patterns, and Problems.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node OOPS/Abstraction.ts && node OOPS/Encapsulation.ts && node OOPS/Inheritance.ts && node OOPS/Polymorphism.ts && node OOPS/Composition.ts && node SOLID/SingleResponsibility.ts"
+  }
+}

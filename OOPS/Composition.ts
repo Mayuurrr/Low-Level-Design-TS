@@ -1,5 +1,31 @@
+export {};
+
 const LEVELS = ["DEBUG", "INFO", "WARN", "ERROR"] as const;
 type Level = typeof LEVELS[number];
+
+const LEVEL_SEVERITY: Readonly<Record<Level, number>> = {
+  DEBUG: 0,
+  INFO: 1,
+  WARN: 2,
+  ERROR: 3
+};
+
+function assertValidLevel(level: Level): void {
+  if (!(level in LEVEL_SEVERITY)) {
+    throw new Error(`Invalid log level: ${String(level)}`);
+  }
+}
+
+function escapeControlChars(text: string): string {
+  return text.replace(/[\x00-\x1f\x7f]/g, char => {
+    switch (char) {
+      case "\n": return "\\n";
+      case "\r": return "\\r";
+      case "\t": return "\\t";
+      default: return `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`;
+    }
+  });
+}
 
 interface Formatter {
   format(level: Level, message: string): string;
@@ -7,31 +33,61 @@ interface Formatter {
 
 class PlainTextFormatter implements Formatter {
   format(level: Level, message: string): string {
-    return `[${level}] ${message.trim().replace(/[\r\n]/g, "\\n")}`;
+    return `[${level}] ${escapeControlChars(message.trim())}`;
   }
 }
 
 class JsonFormatter implements Formatter {
   format(level: Level, message: string): string {
-    return JSON.stringify({ level, message: message.trim() });
+    return JSON.stringify({ level, message });
   }
 }
 
 interface Destination {
   write(log: string): Promise<void>;
+  flush(): Promise<void>;
+  close(): Promise<void>;
+}
+
+interface ErrorReporter {
+  report(context: string, error: unknown): void;
+}
+
+class RethrowingErrorReporter implements ErrorReporter {
+  report(context: string, error: unknown): void {
+    const err = error instanceof Error ? error : new Error(String(error));
+    throw new Error(`${context}: ${err.message}`);
+  }
 }
 
 class ConsoleDestination implements Destination {
+  private closed = false;
+
   async write(log: string): Promise<void> {
+    if (this.closed) throw new Error("Destination is closed");
     console.log(log);
+  }
+
+  async flush(): Promise<void> {}
+
+  async close(): Promise<void> {
+    this.closed = true;
   }
 }
 
 class MemoryDestination implements Destination {
-  private memoryArray: string[] = [];
+  private readonly memoryArray: string[] = [];
+  private closed = false;
 
   async write(log: string): Promise<void> {
+    if (this.closed) throw new Error("Destination is closed");
     this.memoryArray.push(log);
+  }
+
+  async flush(): Promise<void> {}
+
+  async close(): Promise<void> {
+    this.closed = true;
   }
 
   getLines(): readonly string[] {
@@ -43,74 +99,134 @@ class Logger {
   private readonly formatter: Formatter;
   private readonly destination: Destination;
   private readonly minLevel: Level;
+  private readonly errorReporter: ErrorReporter;
 
-  constructor(formatter: Formatter, destination: Destination, minLevel: Level) {
-    if (!LEVELS.includes(minLevel))
-      throw new Error("Invalid minimum log level");
-
+  constructor(
+    formatter: Formatter,
+    destination: Destination,
+    minLevel: Level,
+    errorReporter: ErrorReporter = new RethrowingErrorReporter()
+  ) {
+    assertValidLevel(minLevel);
     this.formatter = formatter;
     this.destination = destination;
     this.minLevel = minLevel;
+    this.errorReporter = errorReporter;
   }
 
   async log(level: Level, message: string): Promise<void> {
-    if (!LEVELS.includes(level))
-      throw new Error("Invalid log level");
-
-    if (LEVELS.indexOf(level) < LEVELS.indexOf(this.minLevel)) return;
+    assertValidLevel(level);
+    if (LEVEL_SEVERITY[level] < LEVEL_SEVERITY[this.minLevel]) return;
 
     const formattedLog = this.formatter.format(level, message);
-
     try {
       await this.destination.write(formattedLog);
-    } catch {}
+    } catch (error) {
+      this.errorReporter.report(`Failed to write log "${formattedLog}"`, error);
+    }
+  }
+
+  async flush(): Promise<void> {
+    await this.destination.flush();
+  }
+
+  async close(): Promise<void> {
+    await this.destination.flush();
+    await this.destination.close();
   }
 }
 
-async function main() {
-  const plainConsole = new Logger(new PlainTextFormatter(), new ConsoleDestination(), "DEBUG");
-  await plainConsole.log("INFO", "Application started");
-  await plainConsole.log("ERROR", "Disk full");
-
-  const plainMemory = new MemoryDestination();
-  const plainMemoryLogger = new Logger(new PlainTextFormatter(), plainMemory, "DEBUG");
-  await plainMemoryLogger.log("INFO", "Application started");
-  await plainMemoryLogger.log("ERROR", "Disk full");
-  console.log("Plain Memory:", plainMemory.getLines());
-
-  const jsonConsole = new Logger(new JsonFormatter(), new ConsoleDestination(), "DEBUG");
-  await jsonConsole.log("INFO", "Application started");
-  await jsonConsole.log("ERROR", "Disk full");
-
-  const jsonMemory = new MemoryDestination();
-  const jsonMemoryLogger = new Logger(new JsonFormatter(), jsonMemory, "DEBUG");
-  await jsonMemoryLogger.log("INFO", "Application started");
-  await jsonMemoryLogger.log("ERROR", "Disk full");
-  console.log("JSON Memory:", jsonMemory.getLines());
-
-  const errorMemory = new MemoryDestination();
-  const errorLogger = new Logger(new PlainTextFormatter(), errorMemory, "ERROR");
-  await errorLogger.log("DEBUG", "Debug message");
-  await errorLogger.log("INFO", "Info message");
-  console.log("ERROR minimum:", errorMemory.getLines());
-
-  const logs: string[] = [];
-
-  const fakeDestination: Destination = {
-    write: async (log) => { logs.push(log); }
-  };
-
-  const testLogger = new Logger(new PlainTextFormatter(), fakeDestination, "INFO");
-  await testLogger.log("DEBUG", "Debug message");
-  await testLogger.log("INFO", "Application started");
-  await testLogger.log("ERROR", "Disk full");
-
-  console.log(
-    JSON.stringify(logs) === JSON.stringify([
-      "[INFO] Application started",
-      "[ERROR] Disk full"
-    ]) ? "PASS" : "FAIL"
-  );
+function assert(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Error(`Assertion failed: ${message}`);
 }
 
-main();
+function assertLength(items: readonly unknown[], expected: number, message: string): void {
+  assert(items.length === expected, `${message} (expected ${expected}, got ${items.length})`);
+}
+
+async function main(): Promise<void> {
+  // Severity ordering invariant
+  assert(
+    LEVEL_SEVERITY.DEBUG < LEVEL_SEVERITY.INFO &&
+      LEVEL_SEVERITY.INFO < LEVEL_SEVERITY.WARN &&
+      LEVEL_SEVERITY.WARN < LEVEL_SEVERITY.ERROR,
+    "Level severities must be strictly ordered"
+  );
+
+  // Plain text memory logging
+  const plainMemory = new MemoryDestination();
+  const plainLogger = new Logger(new PlainTextFormatter(), plainMemory, "DEBUG");
+  await plainLogger.log("INFO", "Application started");
+  await plainLogger.log("ERROR", "Disk full");
+  console.log("Plain Memory:", plainMemory.getLines());
+  assert(
+    JSON.stringify(plainMemory.getLines()) ===
+      JSON.stringify(["[INFO] Application started", "[ERROR] Disk full"]),
+    "Plain memory logs should match"
+  );
+
+  // Control characters escaped in PlainTextFormatter
+  const escapedMemory = new MemoryDestination();
+  const escapedLogger = new Logger(new PlainTextFormatter(), escapedMemory, "DEBUG");
+  await escapedLogger.log("WARN", "line1\nline2\tbell\x07\x1b[31mred");
+  const escapedLine = escapedMemory.getLines()[0]!;
+  assert(!/[\x00-\x1f\x7f]/.test(escapedLine), "Formatted plain log must not contain raw control characters");
+  assert(escapedLine === "[WARN] line1\\nline2\\tbell\\x07\\x1b[31mred", `Unexpected escaped output: ${escapedLine}`);
+
+  // JsonFormatter preserves caller whitespace verbatim
+  const jsonMemory = new MemoryDestination();
+  const jsonLogger = new Logger(new JsonFormatter(), jsonMemory, "DEBUG");
+  await jsonLogger.log("INFO", "  spaced message  ");
+  console.log("JSON Memory:", jsonMemory.getLines());
+  assert(
+    jsonMemory.getLines()[0] === '{"level":"INFO","message":"  spaced message  "}',
+    "JsonFormatter must not trim caller message"
+  );
+
+  // Minimum level filtering
+  const filteredMemory = new MemoryDestination();
+  const errorLogger = new Logger(new PlainTextFormatter(), filteredMemory, "ERROR");
+  await errorLogger.log("DEBUG", "Debug message");
+  await errorLogger.log("INFO", "Info message");
+  await errorLogger.log("ERROR", "Critical error");
+  assert(
+    JSON.stringify(filteredMemory.getLines()) === JSON.stringify(["[ERROR] Critical error"]),
+    "Only ERROR logs should pass when minLevel is ERROR"
+  );
+
+  // Failure path is reported via ErrorReporter instead of silently dropped
+  const reportedErrors: Array<{ context: string; error: unknown }> = [];
+  const failingDestination: Destination = {
+    async write() { throw new Error("Disk disconnected"); },
+    async flush() {},
+    async close() {}
+  };
+  const reporter: ErrorReporter = {
+    report(context, error) { reportedErrors.push({ context, error }); }
+  };
+  const resilientLogger = new Logger(new PlainTextFormatter(), failingDestination, "INFO", reporter);
+  await resilientLogger.log("ERROR", "Write will fail");
+  assertLength(reportedErrors, 1, "Failed destination write must be reported");
+  assert(
+    reportedErrors[0]!.error instanceof Error && reportedErrors[0]!.error.message === "Disk disconnected",
+    "ErrorReporter should receive the original write error"
+  );
+
+  // Lifecycle: writing after close() fails visibly
+  const closableMemory = new MemoryDestination();
+  const lifecycleLogger = new Logger(new PlainTextFormatter(), closableMemory, "INFO", reporter);
+  await lifecycleLogger.close();
+  await lifecycleLogger.log("INFO", "After close");
+  assertLength(reportedErrors, 2, "Writing after close() must report an error");
+
+  console.log("PASS");
+}
+
+await main();
+
+/*
+Expected output:
+Plain Memory: [ '[INFO] Application started', '[ERROR] Disk full' ]
+JSON Memory: [ '{"level":"INFO","message":"  spaced message  "}' ]
+PASS
+*/

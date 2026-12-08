@@ -109,6 +109,12 @@ Don't reach for `abstract class` just because "OOP". If the implementations shar
 - **Abstracting the wrong axis.** You split on what looks similar today, not on what varies over time.
 - **Throwing "not supported" in an implementation.** That means your contract lied.
 
+### What I Got Wrong the First Time
+
+- **Double greeting & unescaped HTML:** `EmailChannel` wrapped `message` in `<h1>Hello ${user.name}</h1><p>${message}</p>`, while the caller already wrote `Hi ${user.name}, ...`, and interpolated raw input without HTML-escaping (allowing `<img src=x onerror=...>` injection).
+- **Optional `subject` printing `undefined`:** `NotificationPayload.subject` was optional, yet `EmailChannel` logged `undefined` when omitted instead of supplying a fallback.
+- **Silent SMS truncation & `User` coupling:** `SmsChannel` silently sliced messages past 160 characters without notifying the caller, `User` carried fields for every channel (`email`, `phone`, `deviceToken`), and every channel repeated the same `if (!user.x)` guard with plain `Error`.
+
 ### Interview Questions & Answers
 
 **1. What is a leaky abstraction?**
@@ -257,6 +263,12 @@ Two points interviewers like:
 - **Behaviour over data.** Prefer `wallet.debit(50)` to `wallet.balance -= 50`. Ask whether callers need the data, or whether they actually need an answer.
 - **Return copies or read-only views** of internal collections.
 - **Fail loudly.** An illegal operation should throw (or return an explicit result). Silently ignoring it hides bugs.
+
+### What I Got Wrong the First Time
+
+- **Dead-code "proof" of immutability:** Placing `@ts-expect-error` inside `if (false)` checked types at compile time only; it never verified at runtime that casting away `readonly` and mutating the returned array or `Date` left the `Wallet` intact.
+- **`NaN` / non-integer gaps & repeated checks:** Earlier drafts let `NaN` and floats slip through until guarded by `Number.isSafeInteger`, and then repeated that check across constructor, `topUpWallet`, and `pay`.
+- **Unreconciled history & `JSON.stringify` leak:** Recording only post-construction transactions meant `Wallet(100000)` + `topUp(5)` had a balance of `100005` while history summed to `5`, and `JSON.stringify(wallet)` exposed private fields (`balanceInPaise` and `transactionHistory`) without a `toJSON()` boundary.
 
 ### Interview Questions & Answers
 
@@ -419,6 +431,13 @@ Otherwise, prefer composition (covered in the final OOP section).
 - Don't call overridable methods from constructors.
 - Prefer a shallow hierarchy, and make the base abstract if it isn't a complete concept on its own.
 - Always use `override` (with `noImplicitOverride` on).
+- Guard against subclasses forgetting `super.method()` by using the **Template Method** pattern when base logic must always run.
+
+### What I Got Wrong the First Time
+
+- **One-level cycle check:** Checking only `employee.hasReport(this.id)` caught `A → B → A`, but silently allowed a 3-node cycle (`A → B → C → A`).
+- **Mixed identity vs `id` checks & `instanceof`:** Self-reporting checked `employee === this`, while the map checked `employee.id` — allowing a second instance with the same `id`. Using `employee instanceof Manager` also excluded any future subclass with reports (like `TeamLead`).
+- **Missing overflow guard & repeated validation:** `salary + allowance` and `reports.size * bonus` had no safe-integer overflow check, and the non-negative integer check was duplicated three times.
 
 ### Interview Questions & Answers
 
@@ -440,11 +459,9 @@ Rule: Never call overridable methods inside constructors.
 
 **3. Explain the fragile base class problem.**
 
-It means changing the parent class can unexpectedly break its child classes.
+It means changing the parent class can unexpectedly break its child classes because subclasses depend on the parent's internal call structure rather than just its public contract.
 
-Example: A parent method changes its behaviour, but a child class depends on its old behaviour.
-
-Now the child might stop working correctly.
+Example: Suppose `Base.addAll(xs)` happens to call `this.add(x)` in a loop, and `CountingSubclass` overrides `add(x)` and `addAll(xs)` to increment a counter. Calling `addAll([1, 2, 3])` double-counts to `6`. If a later version of `Base` stops calling `this.add()` inside `addAll()`, the subclass's count silently changes even though the subclass wasn't edited (see the `CountingCollection` example in [Composition vs Inheritance](#5-composition-vs-inheritance)).
 
 **4. `Stack extends Array`: what's wrong with it?**
 
@@ -487,11 +504,17 @@ class Dog implements Animal {
 
 **6. Your subclass needs to read the base's private data. What are your options, and what does each cost?**
 
-You have three main options:
+You have three main options, ordered from loosest to tightest encapsulation:
 
-1. Make it `protected`: Child can access it directly, but you lose some encapsulation because subclasses can now access it.
-2. Create a `public`/`protected` getter: Child reads the data through a method. Better encapsulation, but adds a method to maintain.
-3. Keep it `private` and provide a method: Parent exposes only the information or operation the child needs. Best control over encapsulation.
+1. **Make the field `protected`:** Subclasses can read (and, unless `readonly`, mutate) it directly. Easiest, but widens the surface the base must keep stable forever.
+2. **Add a `protected` (or `public`) getter:** Keeps the backing field `private` and allows controlled read-only access or computed views, at the cost of maintaining an extra accessor in the base contract.
+3. **Keep the data `private` and expose a domain-specific helper method:** Instead of exposing raw state, the base exposes the *operation* or partial calculation the subclass needs (for example, `super.calculateMonthlyPay()`). Best encapsulation, though less flexible if future subclasses need different slices of that state.
+
+**7. How do you prevent a subclass from forgetting to call `super.method()` when overriding?**
+
+Use the **Template Method** pattern: make the public method on the base class non-overridable (it runs the invariant/base calculation itself) and have it call a `protected` hook or `abstract` helper method that subclasses override for their extra behaviour (e.g., `Employee.calculateMonthlyPay()` adds `this.salaryInPaise + this.calculateAdditionalPay()`).
+
+- **Cost:** Adds an extra method/indirection to understand, and locks subclasses into the exact execution order chosen by the base class.
 
 > **Remember:** Prefer keeping data private and exposing only what the child actually needs.
 
@@ -576,6 +599,12 @@ Choose by asking what will grow. If new variants keep arriving (payment methods,
 - Variants must be substitutable. If one implementation throws "not supported" or returns something that breaks the caller's assumptions, the polymorphism is lying. This is the Liskov principle, and it's the bridge into SOLID.
 - Don't build a hierarchy for one variant. Polymorphism needs at least two real implementations that differ in behaviour.
 
+### What I Got Wrong the First Time
+
+- **Array-order ties & customer-favourable rounding:** Two rules with the same discount returned whichever appeared first in the array, and `Math.round` turned `10%` of `15` paise (`1.5`) into `2` paise — giving a larger discount than the stated percentage without documenting the policy.
+- **Unhelpful rule failures & leaked formatting:** A rule returning `NaN` failed the whole checkout with a generic `Invalid amount` message that didn't identify which rule broke, and `FlatOff` interpolated `Flat ₹${amount / 100} Off` (producing `Flat ₹50.5 Off` for `5050` paise).
+- **Validator disguised as calculation:** Calling `percentageDiscount(0, percent)` inside constructors used a math helper purely for its side-effect validation instead of a named validator.
+
 ### Interview Questions & Answers
 
 **1. When would you replace a switch with polymorphism? When not?**
@@ -603,11 +632,22 @@ Through dynamic dispatch. It checks the actual object's class and finds the meth
 
 **5. One implementation supports a capability others don't. What do you do?**
 
-Create a separate interface for that capability instead of forcing every implementation to support it.
+Create a separate capability interface (e.g., `AttachmentSupport`) instead of forcing every `NotificationChannel` to implement or throw `"Not supported"`.
 
-Example: `NotificationChannel` and `AttachmentSupport`.
+To let callers discover that capability **without `instanceof`**, use a structural type guard (a capability check on the method/property) or look up a registered adapter:
 
-This follows the Interface Segregation Principle (ISP).
+```ts
+interface AttachmentSupport {
+  sendWithAttachments(user: User, files: Attachment[]): Promise<void>;
+}
+
+function supportsAttachments(ch: unknown): ch is AttachmentSupport {
+  return typeof ch === "object" && ch !== null && "sendWithAttachments" in ch
+    && typeof (ch as AttachmentSupport).sendWithAttachments === "function";
+}
+```
+
+This keeps callers decoupled from concrete classes and follows the Interface Segregation Principle (ISP).
 
 **6. Is a switch hidden inside a method polymorphism?**
 
@@ -737,6 +777,12 @@ Use it when all of these hold:
 - Over-composition: twenty tiny classes for something that never varies. Compose along axes that actually change, not "just in case".
 - The god-constructor: a class needing eight injected collaborators is usually doing too much (a Single Responsibility Principle smell, covered in SOLID).
 - Leaking the parts through getters.
+
+### What I Got Wrong the First Time
+
+- **Silent failure with `catch {}`:** Swallowing `destination.write()` errors meant `log()` resolved normally when a destination failed, leaving zero trace of lost logs.
+- **Incomplete escaping & silent trimming:** Escaping only `\r` and `\n` let `\t`, bell, and terminal escape codes pass through in `PlainTextFormatter`, while `JsonFormatter` silently trimmed caller messages.
+- **Duplicated level checks & missing lifecycle:** Level validation was duplicated in constructor and `log()`, severity depended implicitly on array index, and `Destination` had no `flush()`/`close()` to express resource lifetime in code.
 
 ### Interview Questions & Answers
 

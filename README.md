@@ -11,7 +11,7 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | **Repository** | `Low-Level-Design-TS` |
 | **Language** | TypeScript |
 | **Topics** | OOP, SOLID Principles, Design Patterns, LLD Problems |
-| **Prerequisites** | Node.js (v22.6+ for native type-stripping, or any Node.js LTS with `tsx` / `tsc`) |
+| **Prerequisites** | Node.js (v22.18+ for unflagged native type-stripping, or any Node.js LTS with `tsx` / `tsc`) |
 | **Format** | Concept notes + interview Q&As in `NOTES.md` alongside standalone `.ts` examples per folder |
 
 ---
@@ -21,6 +21,9 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 ```text
 Low-Level-Design-TS/
 ├── README.md
+├── package.json
+├── tsconfig.json
+├── .gitignore
 ├── OOPS/
 │   ├── NOTES.md
 │   ├── Abstraction.ts
@@ -31,7 +34,7 @@ Low-Level-Design-TS/
 ├── SOLID/
 │   ├── NOTES.md
 │   └── SingleResponsibility.ts
-├── DESIGN PATTERNS/          # Upcoming
+├── design-patterns/          # Upcoming
 └── PROBLEMS/                 # Upcoming
 ```
 
@@ -53,7 +56,7 @@ Low-Level-Design-TS/
 | --- | --- | --- |
 | 1 | [Single Responsibility Principle (SRP)](./SOLID/NOTES.md#1-single-responsibility-principle-srp) | [SingleResponsibility.ts](./SOLID/SingleResponsibility.ts) |
 
-### 3. DESIGN PATTERNS *(Planned)*
+### 3. design-patterns *(Planned)*
 - Creational, Structural, and Behavioural patterns in TypeScript.
 
 ### 4. PROBLEMS *(Planned)*
@@ -70,29 +73,17 @@ git clone https://github.com/Mayuurrr/Low-Level-Design-TS.git
 cd Low-Level-Design-TS
 ```
 
-Each `.ts` file is self-contained and has no external package dependencies.
+Each `.ts` file is self-contained, uses `erasableSyntaxOnly`-compatible TypeScript (no runtime-only syntax like parameter properties or enums), and has no external package dependencies.
 
-### Option 1: Run any file with `tsx` (Recommended)
+### Option 1: Run all tests (`npm test`)
 
-Works for **all** files (including files that use TypeScript constructor parameter properties such as `SOLID/SingleResponsibility.ts`):
-
-```bash
-npx tsx OOPS/Abstraction.ts
-npx tsx SOLID/SingleResponsibility.ts
-```
-
-### Option 2: Compile with `tsc` and run with `node`
-
-Works for **all** files:
+Runs every example file and verifies its built-in assertions:
 
 ```bash
-npx tsc SOLID/SingleResponsibility.ts --target ES2022 --module commonjs --outDir dist
-node dist/SingleResponsibility.js
+npm test
 ```
 
-### Option 3: Run directly with Node.js (type-stripping)
-
-Node.js (v22.6+ / v24+ / v26+) can execute TypeScript files directly when they do not use TypeScript-only runtime syntax like constructor parameter properties:
+### Option 2: Run any file directly with Node.js (v22.18+)
 
 ```bash
 node OOPS/Abstraction.ts
@@ -100,16 +91,30 @@ node OOPS/Encapsulation.ts
 node OOPS/Inheritance.ts
 node OOPS/Polymorphism.ts
 node OOPS/Composition.ts
+node SOLID/SingleResponsibility.ts
 ```
 
-> **Note:** `SOLID/SingleResponsibility.ts` uses constructor parameter properties (`constructor(private ...)`), which Node's strip-only mode does not transform. Use **Option 1** or **Option 2** for it.
+*(On Node.js v22.6–v22.17, pass `--experimental-strip-types`.)*
+
+### Option 3: Run with `tsx` or compile with `tsc`
+
+```bash
+npx tsx OOPS/Abstraction.ts
+```
+
+Or compile to `dist/` and run with Node:
+
+```bash
+npx tsc --noEmit false --outDir dist
+node dist/OOPS/Abstraction.js
+```
 
 ---
 
 ## Type-Checking
 
-To verify strict TypeScript compilation on any file without emitting output:
+Verify strict TypeScript compilation across the entire repository (`strict`, `noImplicitOverride`, `noUnusedParameters`, `noUncheckedIndexedAccess`, `erasableSyntaxOnly`):
 
 ```bash
-npx tsc --noEmit --strict --noImplicitOverride OOPS/Inheritance.ts
+npm run typecheck
 ```
