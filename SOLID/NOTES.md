@@ -3,6 +3,7 @@
 ## Table of Contents
 
 1. [Single Responsibility Principle (SRP)](#1-single-responsibility-principle-srp) — [SingleResponsibility.ts](./SingleResponsibility.ts)
+2. [Open/Closed Principle (OCP)](#2-openclosed-principle-ocp) — [OpenClosedPrinciple.ts](./OpenClosedPrinciple.ts)
 
 ---
 
@@ -99,3 +100,147 @@ In NestJS, a controller that handles HTTP requests, applies business rules, quer
 I look at the business concerns and stakeholders involved. For example, Finance may change payment rules, while the database team may change the storage structure. If those changes affect the same class independently, that is a sign that the class may have multiple responsibilities.
 
 > **Remember:** Gather together the things that change for the same reason, and separate the things that change for different reasons — apply the "and" test to spot multiple responsibilities without over-splitting.
+
+---
+
+## 2. Open/Closed Principle (OCP)
+
+### What OCP actually says
+
+Software entities (classes, modules, functions) should be **open for extension**, but **closed for modification**.
+
+- **Open for extension:** you can add new behaviour.
+- **Closed for modification:** you can add it without editing code that already works.
+
+Why does this matter? Every time you edit working code, you risk breaking it, you must retest it, and you create merge conflicts with everyone else touching that file. If new requirements arrive as new code instead of edits to old code, the old code stays stable.
+
+You've already done this, without the name:
+
+- **Polymorphism topic:** `FestivalOff` was added after everything else and `applyBestDiscount` was never touched. That is OCP.
+- **Composition topic:** adding `WARN` was an edit to a data/config map rather than a hunt through `if` chains.
+
+### What a violation looks like
+
+```ts
+class PaymentProcessor {
+  pay(method: "card" | "upi" | "wallet", amount: number): void {
+    if (method === "card")        { /* card logic */ }
+    else if (method === "upi")    { /* upi logic */ }
+    else if (method === "wallet") { /* wallet logic */ }
+  }
+}
+```
+
+Add `"netbanking"` and you must open this working class and edit it. Every method you ever add goes through the same function, so every addition can break the existing ones, and every developer adding a method conflicts here.
+
+**The fix:** make the thing that varies a contract, and give each variant its own class.
+
+```ts
+interface PaymentMethod { pay(amount: number): Promise<void>; }
+class CardPayment implements PaymentMethod { /* ... */ }
+class UpiPayment  implements PaymentMethod { /* ... */ }
+
+class PaymentProcessor {
+  constructor(private readonly method: PaymentMethod) {}
+  pay(amount: number) { return this.method.pay(amount); }
+}
+```
+
+`NetbankingPayment` is now a new class/file. Nothing existing changes.
+
+### The honest catch: something has to change somewhere
+
+New classes don't wire themselves in. Somewhere, the code that picks `CardPayment` or `NetbankingPayment` must know about both. So the real statement is:
+
+> You can never be closed against everything. You choose which changes to be closed against, and make everything else absorb them in a small, clearly named place.
+
+That place is usually one of:
+
+- **A registry** with a `register(name, implementation)` method, so adding a variant is a call, not an edit.
+- **A composition root** (the one place where objects are assembled). It's expected to change when you add variants, and keeping it the only place is the win.
+
+Robert Martin calls this **strategic closure**: you don't try to protect against all change, only the changes you can reasonably expect. This is why *"OCP means never edit a file"* is a wrong answer. Fixing a bug is a modification, and that's fine. OCP is about new behaviour, not corrections.
+
+### Three ways to achieve it
+
+- **Polymorphism / Strategy:** the example above. A new variant means a new class behind a contract.
+- **Registry / plugin map:** `Map<string, Exporter>` that callers extend with `register`. New variants can come from other modules, or even other packages.
+- **Decoration (wrapping):** add behaviour around an existing implementation without touching it. A wrapper implements the same contract, holds the real implementation, and adds something before or after (logging, caching, retries, timing). Stack them freely:
+
+```ts
+class LoggedPayment implements PaymentMethod {
+  constructor(private readonly inner: PaymentMethod) {}
+  async pay(amount: number) {
+    console.log("paying", amount);
+    await this.inner.pay(amount);
+  }
+}
+```
+
+`CardPayment` was never modified, yet every card payment is now logged. This is the **Decorator** pattern, and cross-cutting additions like logging, caching, and auditing are its natural home.
+
+### When NOT to apply it
+
+OCP has a failure mode as real as the violation it cures:
+
+- **Premature abstraction.** Making everything extensible "just in case" fills the codebase with contracts that have a single implementation. A widely quoted heuristic: write it simply the first time, and when the first change arrives, that's the signal where the axis of change is. Then refactor so the next one is cheap.
+- **Guessing the wrong axis.** If you build a plugin system for export formats and the real change turns out to be what data gets exported, all that machinery protects nothing.
+- **Small, stable decisions.** Two variants that haven't changed in years don't need a strategy hierarchy.
+
+And remember the TypeScript alternative from Polymorphism: a discriminated union with an exhaustive `switch` is a legitimate choice when the set of variants is closed by nature and new operations keep arriving. The compiler's `never` check then tells you every place to update. OCP isn't *"classes beat `switch`"*, it's *"don't make me edit working code for the kind of change I expect."*
+
+### How to spot violations
+
+- `if/else` or `switch` chains on a `type`, `kind`, or `enum` that grow with every new feature.
+- The same `switch` repeated in several places.
+- A change request that touches many existing files for one new variant (shotgun surgery).
+- `instanceof` in a caller.
+- Boolean flags piling up on one function (`render(x, { compact, dark, mobile, legacy })`).
+- Tests for old behaviour breaking whenever you add new behaviour.
+
+### TypeScript and framework notes
+
+- **Compiler-enforced registries:** `const handlers: Record<Kind, Handler> = {...}` makes adding a `Kind` without a handler a compile error. That's closure with a safety net.
+- `satisfies` lets you keep precise literal types while still checking a registry's shape.
+- **NestJS:** strategy providers collected through a multi-provider token (inject all `PaymentMethod` implementations as an array or map) are open for extension, since a new module registers its provider and no existing code changes.
+- **React:** `<Button primary danger large outlined />` with ever-growing boolean props is the OCP smell. Composition (`children`, render props, slots) keeps components closed and extensible.
+- **Module scale:** a module is also a unit of OCP. A giant `switch` in `utils.ts` that every feature team edits is the same problem at file scale.
+
+### What I Got Wrong the First Time
+
+- **Incomplete CSV quoting in Phase 1:** The initial `CsvExporter` escaped cell values for `[",\n]` but forgot to escape header names and missed `\r` in `\r\n` line endings.
+- **Handling empty inputs inconsistently:** Without an explicit check for empty rows (`rows.length === 0`), `CsvExporter` risked emitting a blank header line while `MarkdownExporter` returned `""`.
+- **Duplicate Phase 1 & Phase 2 code:** Instead of keeping Phase 1 intact and extending it structurally in Phase 2, Phase 1 was initially commented out and duplicated into Phase 2. Using a `Report` interface satisfied structurally by `ReportService` lets `AuditedReportService` decorate `ReportService` without editing Phase 1 at all.
+
+### Interview Questions & Answers
+
+**1. State OCP. Does it mean you can never modify a class?**
+
+No. OCP means software entities should be open for extension and closed for modification—when adding new functionality, we should try to extend the existing system without repeatedly changing working code. However, fixing bugs or improving existing functionality is completely fine. The goal is to reduce the risk of breaking existing behaviour when adding new features.
+
+**2. Here's a `switch` on payment type. Refactor it. Where does the new code get wired in, and doesn't that violate OCP?**
+
+Create a common `PaymentMethod` interface and separate classes for `Card`, `UPI`, and `Wallet` payments. `PaymentProcessor` depends on the interface instead of checking payment types using a `switch`.
+
+When adding a new payment method, create a new class implementing that interface. The new implementation is connected in the **composition root** (or a registry), where objects are created and configured. That wiring place changes, while the core payment-processing logic remains closed and unchanged.
+
+**3. How do you decide which axis to keep open?**
+
+Look at which part of the application is most likely to change based on current and expected requirements. For example, if payment methods are frequently added, make payment behaviour extensible behind an interface. Don't make everything extensible "just in case"—focus on the axes where changes are genuinely expected.
+
+**4. Can OCP be overdone? What's the cost of premature abstraction?**
+
+Yes. Creating interfaces, abstract classes, and multiple indirection layers before they are needed makes code unnecessarily complicated, increases the number of files, and hurts readability and maintenance. Prefer starting simple and introducing abstractions once a real axis of change emerges.
+
+**5. How is OCP related to the Strategy and Decorator patterns?**
+
+Both patterns are practical mechanisms for achieving OCP:
+
+- **Strategy pattern:** Adds new behaviours by creating new implementations of a common interface without changing the context class that uses them (e.g., adding a new payment method or exporter).
+- **Decorator pattern:** Adds extra behaviour around an existing object by wrapping the same interface without modifying the original implementation (e.g., adding logging, caching, or auditing around an exporter or payment method).
+
+**6. When would you keep a `switch` and ignore OCP?**
+
+Keep a `switch` when the set of variants is small, fixed, and unlikely to change—for example, three fixed payment statuses (`Pending`, `Success`, `Failed`) where new operations keep being added. In TypeScript, a discriminated union with an exhaustive `never` check is often cleaner and simpler than a class hierarchy.
+
+> **Remember:** You can never be closed against every change—apply strategic closure along the axes that actually vary, using polymorphism, registries, or decorators, and keep wiring isolated to one composition root.

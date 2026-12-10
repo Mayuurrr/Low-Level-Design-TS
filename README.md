@@ -33,7 +33,8 @@ Low-Level-Design-TS/
 │   └── Composition.ts
 ├── SOLID/
 │   ├── NOTES.md
-│   └── SingleResponsibility.ts
+│   ├── SingleResponsibility.ts
+│   └── OpenClosedPrinciple.ts
 ├── design-patterns/          # Upcoming
 └── PROBLEMS/                 # Upcoming
 ```
@@ -55,6 +56,7 @@ Low-Level-Design-TS/
 | # | Topic | Code Example |
 | --- | --- | --- |
 | 1 | [Single Responsibility Principle (SRP)](./SOLID/NOTES.md#1-single-responsibility-principle-srp) | [SingleResponsibility.ts](./SOLID/SingleResponsibility.ts) |
+| 2 | [Open/Closed Principle (OCP)](./SOLID/NOTES.md#2-openclosed-principle-ocp) | [OpenClosedPrinciple.ts](./SOLID/OpenClosedPrinciple.ts) |
 
 ### 3. design-patterns *(Planned)*
 - Creational, Structural, and Behavioural patterns in TypeScript.
@@ -92,6 +94,7 @@ node OOPS/Inheritance.ts
 node OOPS/Polymorphism.ts
 node OOPS/Composition.ts
 node SOLID/SingleResponsibility.ts
+node SOLID/OpenClosedPrinciple.ts
 ```
 
 *(On Node.js v22.6–v22.17, pass `--experimental-strip-types`.)*
