@@ -4,6 +4,7 @@
 
 1. [Single Responsibility Principle (SRP)](#1-single-responsibility-principle-srp) — [SingleResponsibility.ts](./SingleResponsibility.ts)
 2. [Open/Closed Principle (OCP)](#2-openclosed-principle-ocp) — [OpenClosedPrinciple.ts](./OpenClosedPrinciple.ts)
+3. [Liskov Substitution Principle (LSP)](#3-liskov-substitution-principle-lsp) — [LiskovSubstitutionPrinciple.ts](./LiskovSubstitutionPrinciple.ts)
 
 ---
 
@@ -244,3 +245,121 @@ Both patterns are practical mechanisms for achieving OCP:
 Keep a `switch` when the set of variants is small, fixed, and unlikely to change—for example, three fixed payment statuses (`Pending`, `Success`, `Failed`) where new operations keep being added. In TypeScript, a discriminated union with an exhaustive `never` check is often cleaner and simpler than a class hierarchy.
 
 > **Remember:** You can never be closed against every change—apply strategic closure along the axes that actually vary, using polymorphism, registries, or decorators, and keep wiring isolated to one composition root.
+
+---
+
+## 3. Liskov Substitution Principle (LSP)
+
+LSP builds directly on Inheritance and Polymorphism (the contractor who isn't an employee, `Stack extends Array`, a discount rule returning `NaN`) and makes polymorphism safe.
+
+### What LSP actually says
+
+> If `S` is a subtype of `T`, you must be able to use an `S` anywhere a `T` is expected without the program becoming incorrect.
+
+Barbara Liskov's point is **behavioural**, not syntactic. "It compiles" and "it's a subclass" don't make something substitutable. A subtype must keep every promise the base type made. A caller who was written against the base should never need to know, or ask, which subtype it got.
+
+This is the principle that makes polymorphism safe. Polymorphism lets you plug in any subtype; LSP says plugging it in must not break anything.
+
+### The classic violation
+
+```ts
+class Bird { fly(): void { /* ... */ } }
+class Penguin extends Bird {
+  override fly(): void { throw new Error("Penguins can't fly"); }
+}
+
+function migrate(birds: Bird[]) { birds.forEach(b => b.fly()); } // blows up for Penguin
+```
+
+`Penguin` `is-a` `Bird` in biology, but not in the program's contract, because `Bird` promised "can fly". Every subtype that has to throw `"not supported"` is telling you the abstraction is wrong. The honest fix is to model what's true: `Bird` has no `fly()`, and a separate `FlyingBird` interface carries `fly()`.
+
+The famous version is **Rectangle / Square**. A rectangle's contract says width and height vary independently. A square can't keep that promise (setting width must change height too), so code that sets `width = 5`, `height = 4` and expects area `20` gets `16`. The math says a square is a rectangle, but the mutable object contract says otherwise. That's why *"is-a" in the real world* is a bad test, and *"can it keep every promise?"* is the right one.
+
+### The rules, concretely
+
+Think of a type as a contract with three parts. A subtype must obey:
+
+- **Preconditions:** don't demand more. If the base accepts any non-empty string, the subtype can't suddenly require 8+ characters (e.g., a quota store that refuses writes the base store always accepted when the base contract didn't allow quota errors).
+- **Postconditions:** don't promise less. If the base guarantees "after `write(x)`, `read` returns `x`", the subtype can't return a trimmed or truncated version.
+- **Invariants:** keep them. What's always true about the base must stay true (balance never negative, IDs unique).
+- **Errors:** don't invent new failure modes. If the base never throws, a subtype that throws breaks every caller. A subtype may throw less, or throw errors the base documented.
+- **History:** don't mutate what the base made immutable. A subtype can't add mutators to something callers rely on being fixed.
+
+> **Memory aid:** Be at least as accepting on the way in, and at least as helpful on the way out.
+
+### Signature-level rules (TypeScript nuances)
+
+- **Parameters are contravariant:** a subtype may accept wider input, never narrower.
+- **Return types are covariant:** a subtype may return something more specific, never wider.
+
+TypeScript checks these only partly, and has holes you should know:
+
+- **Method parameter bivariance.** Methods written as `foo(x: Dog): void` are checked bivariantly even under `strict`, so a subclass can narrow a parameter and the compiler stays quiet. Property-style declarations (`foo: (x: Dog) => void`) are checked contravariantly under `strictFunctionTypes`.
+- **Arrays are covariant.** `const animals: Animal[] = dogs` compiles, and then `animals.push(cat)` corrupts the `dogs` array. Use `readonly Animal[]` for read-only views.
+- **`throw` isn't part of a signature.** The compiler can't see that a subtype throws `"not supported"`, so only tests and documentation can protect that part of the contract.
+
+### How to spot a violation
+
+- A subtype that throws `"not supported"` / `"not implemented"`, or silently does nothing, for a method it inherits.
+- `instanceof` or type tags in callers (`if (store instanceof ReadOnlyStore)`): the caller is working around a broken abstraction.
+- Overrides that tighten validation or change what the method returns.
+- A subtype that ignores a parameter the base uses.
+- Empty overrides (`override save() {}`) that quietly do nothing.
+- Documentation that says *"except when used with X"*.
+
+### How to fix a violation
+
+- **Don't inherit—use composition.** If the `is-a` fails, `extends` was the wrong tool.
+- **Make the abstraction honest.** Split a fat contract into smaller ones (`Readable`, `Writable`, `Deletable`, `Listable`). That leads directly into the Interface Segregation Principle (ISP).
+- **Put the real promise in the contract.** If some writers can legitimately fail (quota), say so in the base contract and in its error type (`StorageWriteError`). Then failing is part of the promise, not a violation.
+- **Make it immutable**, or make the problematic operation not exist on that type.
+- **Reject the subtype.** Sometimes the right answer is *"this class shouldn't exist"*, because it can't keep the promises of the thing it pretends to be.
+
+### The practical tool: contract tests
+
+The best way to enforce LSP isn't a lecture—it's a shared test suite written against the base contract and run against every implementation:
+
+```ts
+function contractTests(make: () => Thing) { /* checks that every Thing must pass */ }
+contractTests(() => new BaseThing());
+contractTests(() => new SubThing());   // if this fails, SubThing isn't substitutable
+```
+
+A failing contract test is an LSP violation, caught automatically.
+
+### What I Got Wrong the First Time
+
+- **Broken hierarchy in Phase 1:** `ReadOnlyFileStore`, `QuotaFileStore`, and `TrimmingFileStore` all extended `FileStore`, forcing read-only views to throw on `write()`/`delete()`, quota stores to invent undocumented quota failures, and trimming stores to silently alter caller content.
+- **Missing whitespace case in Phase 1 tests:** The initial `contractTests` only wrote `"Hello"` (with no leading/trailing spaces), so `TrimmingFileStore` passed the check even though it broke the exact-content postcondition.
+- **Copy-pasted JSDoc on `TrimmingFileStore`:** Phase 1 originally carried a stale JSDoc from `ReadOnlyFileStore`/`QuotaFileStore` instead of stating `TrimmingFileStore`'s own trimming behaviour.
+
+### Interview Questions & Answers
+
+**1. State LSP. Why isn't "A Square is a Rectangle" good enough?**
+
+LSP says a child class should be usable wherever its parent class is expected without breaking the program. A square is mathematically a rectangle, but in code, if changing the rectangle's width and height independently is expected, a square cannot follow that behaviour because both sides must remain equal. So inheritance should be based on behavioural substitutability, not just real-world relationships.
+
+**2. Give an example of a subtype that violates LSP and how you'd fix it.**
+
+A classic example is `Penguin extends Bird` when the `Bird` class has a `fly()` method. Penguins cannot fly, so overriding `fly()` to throw an error breaks the parent's behaviour. Fix it by keeping `Bird` as the base without `fly()`, and creating a separate `FlyingBird` capability/interface for birds that can fly.
+
+**3. How does LSP relate to polymorphism and OCP?**
+
+Polymorphism allows us to use different implementations through the same contract, and LSP ensures every implementation actually honours that contract. It directly supports OCP because we can plug in new implementations without changing existing callers. Without LSP, callers need `instanceof` checks or special-case branches to handle misbehaving subtypes, breaking OCP.
+
+**4. Does TypeScript enforce LSP?**
+
+No, TypeScript doesn't fully enforce LSP. It checks method signatures and types (and even there, method parameters are bivariant and arrays are covariant), but it cannot verify runtime behaviour, preconditions, postconditions, or thrown errors. Design discipline and shared contract tests are needed to enforce LSP.
+
+**5. What's the difference between strengthening a precondition and weakening a postcondition?**
+
+- **Strengthening a precondition:** A subtype demands more from the caller than the parent did (e.g., the parent accepts any non-empty file name, while the subtype requires at least 5 characters, or refuses writes above a quota the parent didn't document).
+- **Weakening a postcondition:** A subtype delivers less than what the parent promised (e.g., the parent promises to store exact content, while the subtype trims whitespace or truncates it before storing).
+
+In short: a subtype must not demand more on the way in or deliver less on the way out.
+
+**6. How would you test that all implementations of an interface are substitutable?**
+
+Write a shared contract test suite against the base interface checking every promised behaviour, postcondition, invariant, and documented error type, and run that exact suite against every implementation (such as `MemoryFileStore`, `LoggingFileStore`, and `QuotaFileStore`). If any implementation fails, it violates the contract.
+
+> **Remember:** Substitutability is about behaviour, not syntax—keep contracts honest, split capabilities that don't apply everywhere, and verify every implementation with a shared contract test suite.
