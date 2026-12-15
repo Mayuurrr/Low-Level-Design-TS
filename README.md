@@ -36,7 +36,8 @@ Low-Level-Design-TS/
 │   ├── SingleResponsibility.ts
 │   ├── OpenClosedPrinciple.ts
 │   ├── LiskovSubstitutionPrinciple.ts
-│   └── InterfaceSegregationPrinciple.ts
+│   ├── InterfaceSegregationPrinciple.ts
+│   └── DependencyInversionPrinciple.ts
 ├── design-patterns/          # Upcoming
 └── PROBLEMS/                 # Upcoming
 ```
@@ -61,6 +62,7 @@ Low-Level-Design-TS/
 | 2 | [Open/Closed Principle (OCP)](./SOLID/NOTES.md#2-openclosed-principle-ocp) | [OpenClosedPrinciple.ts](./SOLID/OpenClosedPrinciple.ts) |
 | 3 | [Liskov Substitution Principle (LSP)](./SOLID/NOTES.md#3-liskov-substitution-principle-lsp) | [LiskovSubstitutionPrinciple.ts](./SOLID/LiskovSubstitutionPrinciple.ts) |
 | 4 | [Interface Segregation Principle (ISP)](./SOLID/NOTES.md#4-interface-segregation-principle-isp) | [InterfaceSegregationPrinciple.ts](./SOLID/InterfaceSegregationPrinciple.ts) |
+| 5 | [Dependency Inversion Principle (DIP)](./SOLID/NOTES.md#5-dependency-inversion-principle-dip) | [DependencyInversionPrinciple.ts](./SOLID/DependencyInversionPrinciple.ts) |
 
 ### 3. design-patterns *(Planned)*
 - Creational, Structural, and Behavioural patterns in TypeScript.
@@ -101,6 +103,7 @@ node SOLID/SingleResponsibility.ts
 node SOLID/OpenClosedPrinciple.ts
 node SOLID/LiskovSubstitutionPrinciple.ts
 node SOLID/InterfaceSegregationPrinciple.ts
+node SOLID/DependencyInversionPrinciple.ts
 ```
 
 *(On Node.js v22.6–v22.17, pass `--experimental-strip-types`.)*

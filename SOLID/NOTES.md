@@ -6,6 +6,7 @@
 2. [Open/Closed Principle (OCP)](#2-openclosed-principle-ocp) — [OpenClosedPrinciple.ts](./OpenClosedPrinciple.ts)
 3. [Liskov Substitution Principle (LSP)](#3-liskov-substitution-principle-lsp) — [LiskovSubstitutionPrinciple.ts](./LiskovSubstitutionPrinciple.ts)
 4. [Interface Segregation Principle (ISP)](#4-interface-segregation-principle-isp) — [InterfaceSegregationPrinciple.ts](./InterfaceSegregationPrinciple.ts)
+5. [Dependency Inversion Principle (DIP)](#5-dependency-inversion-principle-dip) — [DependencyInversionPrinciple.ts](./DependencyInversionPrinciple.ts)
 
 ---
 
@@ -482,3 +483,167 @@ Because TypeScript is structurally typed, a class doesn't need to explicitly `im
 - **NestJS:** If a controller only calls one or two methods on a 15-method service, inject a narrower provider interface (or role token) rather than coupling the controller to the full service surface.
 
 > **Remember:** Judge interfaces from the client's perspective—split fat contracts into cohesive role interfaces (or compose them with `&` and `Pick`) so no consumer or test fake pays for methods it never calls.
+
+---
+
+## 5. Dependency Inversion Principle (DIP)
+
+### Definition and the "why"
+
+The formal version has two parts:
+
+1. **High-level modules** (business rules) should not depend on **low-level modules** (DB, HTTP, SMTP, SDKs). **Both should depend on abstractions.**
+2. **Abstractions should not depend on details.** Details should depend on abstractions.
+
+"High-level" means closer to the business policy, not "higher in the call stack". "Inversion" refers to the **source-code dependency arrow**. Naively, `Checkout → Postgres`. After DIP, `PostgresOrderSource → (interface owned by Checkout)`. The control flow still goes `Checkout → Postgres` at runtime, but the import arrow points the other way.
+
+Why it matters:
+
+- Business rules change for business reasons, and infrastructure changes for technical reasons. Without DIP, a Stripe SDK upgrade can force edits to your checkout rules.
+- You can test the rules without a database or network.
+- You can swap or add details (Razorpay next to Stripe) without touching the policy, which is OCP's "closure" made real.
+
+### Violation example
+
+```ts
+import { Pool } from "pg";
+import Stripe from "stripe";
+
+class CheckoutService {
+  private db = new Pool({ connectionString: process.env.DB_URL });
+  private stripe = new Stripe(process.env.STRIPE_KEY!);
+
+  async checkout(orderId: string) {
+    const { rows } = await this.db.query("SELECT total FROM orders WHERE id=$1", [orderId]);
+    await this.stripe.paymentIntents.create({ amount: rows[0].total, currency: "inr" });
+  }
+}
+```
+
+You can't unit test this without Postgres and Stripe. The SQL and SDK shapes are baked into the business class, and the class decides which concrete things it uses.
+
+### How to spot it
+
+- `new ConcreteThing()` inside business logic.
+- Business code importing infra libraries (`pg`, `axios`, `fs`, `aws-sdk`, `nodemailer`).
+- Hidden nondeterminism: `Date.now()`, `new Date()`, `Math.random()`, or `process.env` read deep inside logic.
+- Singletons and static calls such as `Logger.getInstance()`.
+- Your test needs a running service, or has to wait for real time.
+
+### The fix
+
+```ts
+// Owned by the checkout module, shaped by what checkout needs
+export interface OrderSource { getTotalMinor(orderId: string): Promise<number>; }
+export interface PaymentTaker { charge(orderId: string, amountMinor: number): Promise<ChargeResult>; }
+
+export class CheckoutService {
+  constructor(
+    private readonly orders: OrderSource,
+    private readonly payments: PaymentTaker,
+  ) {}
+  async checkout(orderId: string) { /* pure rules only */ }
+}
+
+// infra/ imports the interfaces from checkout, never the reverse
+class PgOrderSource implements OrderSource { /* pg lives here */ }
+class StripePayments implements PaymentTaker { /* stripe lives here */ }
+
+// Composition root (main.ts): the only place that knows the concrete classes
+const svc = new CheckoutService(new PgOrderSource(pool), new StripePayments(stripe));
+```
+
+Three things matter here:
+
+- **Ownership.** The interface lives with the consumer, not next to the implementation. If it sits beside `PgOrderSource`, you've only added indirection and the arrow still points the wrong way.
+- **Shape.** The interface is named and shaped by the client's need (`getTotalMinor`), not by the technology.
+- **Wiring.** One composition root does the `new`s. Everything else receives its collaborators.
+
+### DIP vs DI vs IoC vs Service Locator
+
+- **DIP** is the design principle about the direction of dependencies.
+- **DI** is the technique of passing collaborators in (constructor, method, or setter injection). It's one way to achieve DIP.
+- **IoC** is the broader idea that a framework or caller controls the flow, not your code.
+- **Service Locator** means pulling dependencies from a global registry (`Container.get(X)` inside a method). It hides dependencies, so it's usually the weaker choice.
+
+Prefer **constructor injection**. It makes dependencies explicit, and the object can't exist half-wired.
+
+### When NOT to apply it
+
+- Stable, pure, deterministic things: `Math`, `Array`, string helpers, your own value objects like `Money`.
+- Scripts and prototypes with no test or swap pressure.
+- `IUserService` for every class with exactly one implementation and no volatile boundary is ceremony. Abstract at boundaries that are volatile, slow, nondeterministic, or cross-process: DB, network, clock, randomness, filesystem, third-party SDKs.
+- **Leaky abstraction trap:** `interface Db { query(sql: string): Promise<any> }` is shaped by the detail, so you can't swap in Mongo. That interface adds no value.
+
+### TypeScript specifics
+
+- Interfaces are erased at runtime, so DI containers can't use them as tokens. NestJS uses a `Symbol`/string token with `@Inject(TOKEN)`, or an `abstract class` as the token, since that survives compilation.
+- **Structural typing:** an implementation doesn't need `implements`. Write it anyway, so a mismatch errors at the class and not at the distant wiring site.
+- **`interface` vs `abstract class`:** use `interface` when it's purely a contract; use `abstract class` when you need a runtime token or shared behaviour.
+- `import type` keeps abstractions free of runtime imports (and explicit `private readonly` fields keep files compatible with `erasableSyntaxOnly`).
+- You don't need a DI container. Manual wiring in `main.ts` is often enough.
+
+### NestJS / React connections
+
+- **NestJS:** custom providers (`{ provide: PAYMENTS, useClass: StripePayments }`, `useFactory` for config), and `Test.createTestingModule(...).overrideProvider(PAYMENTS).useValue(fake)` in tests. Circular-dependency errors (`forwardRef`) usually mean the arrows point the wrong way.
+- **React:** a component or hook that takes `api` as a prop, or from context at the app boundary, instead of importing `axios` directly (`useContext` everywhere is service-locator-ish).
+
+### Links to earlier SOLID & OOP topics
+
+- **ISP:** the abstraction the client owns should be a narrow role.
+- **LSP:** every implementation must honour the contract, otherwise DIP gives you false safety.
+- **OCP:** DIP is the mechanism that makes your closure choices possible.
+- **Abstraction:** design the contract against the most demanding realistic implementation (async, can fail, typed errors), not the simplest fake.
+
+### What I Got Wrong the First Time
+
+- **Untested async failure path & production adapters:** `NotificationSender` documented that `send()` rejects on failure, yet the initial tests never verified failure propagation when `send()` rejects, nor wired/tested the production `EmailSender` and `SystemClock` adapters or boundary cases like `daysLeft === 0` and `daysLeft === 3`.
+- **Missing input/clock guards & file conventions:** `notifyIfExpiring` didn't guard against blank email addresses or an invalid `Date` from `Clock`, and `runTests()` wasn't awaited at the top level or isolated as a module with `export {}`.
+
+### Interview Questions & Answers
+
+**1. DIP vs DI vs IoC. Why doesn't DI alone guarantee DIP?**
+
+- **DIP** is a design principle stating that high-level modules should depend on abstractions, not concrete classes.
+- **DI** is a technique of passing dependencies from outside instead of creating them inside a class.
+- **IoC** is the broader concept of inverting control so an external caller or framework drives execution.
+
+DI alone doesn't guarantee DIP because you can still inject a concrete class instead of an interface, keeping the dependency coupled to the concrete detail.
+
+**2. Who owns the interface, and where should it live?**
+
+The **consumer** (high-level module) owns the interface because it defines what the business policy needs, not what the implementation happens to expose. For example, if `UserService` needs users, it defines `UserRepository`; `MySQLUserRepository` lives in the infrastructure layer and imports and implements that contract.
+
+**3. Isn't an interface per class overkill?**
+
+Yes, creating an interface for every class is unnecessary ceremony. Introduce abstractions at volatile, slow, nondeterministic, or cross-process boundaries (databases, external APIs, clocks, randomness, payment gateways, filesystems). Stable, deterministic helpers or value objects don't need interfaces.
+
+**4. How do you unit test without a DB, clock, or random source?**
+
+Inject those boundaries through narrow interfaces (such as `OrderSource`, `Clock`, or `RandomGenerator`) instead of calling `pg`, `new Date()`, or `Math.random()` directly inside business logic. In unit tests, pass deterministic fakes so tests run fast and predictably without external services or real time.
+
+**5. Constructor vs Setter vs Method Injection?**
+
+- **Constructor injection:** Passes required dependencies when an object is created—preferred by default because dependencies are explicit and the object can't exist half-wired.
+- **Setter injection:** Supplies dependencies after construction; useful only for optional or reconfigurable collaborators.
+- **Method injection:** Passes a dependency only to the single method that needs it.
+
+**6. Service Locator vs DI, and DI container pros and cons?**
+
+- **DI** makes dependencies explicit in the constructor and trivial to substitute in tests.
+- **Service Locator** pulls dependencies from a global container inside methods, hiding requirements behind an opaque lookup.
+- **DI containers** automate wiring and lifecycles across large apps, at the cost of extra indirection and runtime/config complexity. For smaller applications, manual wiring in a composition root is often enough.
+
+**7. What is a leaky abstraction, and how do you identify it?**
+
+A leaky abstraction exposes implementation-specific details in its contract—for example, `interface Db { query(sql: string): Promise<any> }` bakes SQL into the abstraction, making it impossible to swap in MongoDB. A clean abstraction expresses the client's intent (such as `findUserById()`).
+
+**8. How does DIP connect to Hexagonal / Clean Architecture?**
+
+Both architectures apply DIP at the system boundary to keep domain rules independent of frameworks and infrastructure. In Hexagonal Architecture, **ports** are the consumer-owned interfaces and **adapters** are the concrete implementations connecting to databases, clocks, HTTP, or third-party SDKs.
+
+**9. Why are circular dependencies a design smell?**
+
+A circular dependency occurs when module A depends on B and B depends on A (e.g., `UserService` ↔ `OrderService`). It creates tight coupling, breaks layered direction, and complicates testing and initialization. Fix it by extracting shared policy, splitting responsibilities, or inverting one side with an interface so dependency arrows stay acyclic.
+
+> **Remember:** High-level policy and low-level details should both depend on abstractions owned by the policy—use constructor injection and keep all concrete wiring in one composition root.
