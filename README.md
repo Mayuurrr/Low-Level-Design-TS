@@ -11,8 +11,19 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | **Repository** | `Low-Level-Design-TS` |
 | **Language** | TypeScript |
 | **Topics** | OOP, SOLID Principles, Design Patterns, LLD Problems |
-| **Prerequisites** | Node.js (v22.18+ for unflagged native type-stripping, or any Node.js LTS with `tsx` / `tsc`) |
+| **Prerequisites** | Node.js v22.18+ (for native type-stripping, or any Node.js LTS with `tsx` / `tsc`) |
 | **Format** | Concept notes + interview Q&As in `NOTES.md` alongside standalone `.ts` examples per folder |
+
+---
+
+## Progress
+
+| Stage | Status | What is covered |
+| --- | --- | --- |
+| 1. [OOPS](./OOPS/NOTES.md) | Done (5 of 5) | Abstraction, Encapsulation, Inheritance, Polymorphism, Composition vs Inheritance |
+| 2. [SOLID](./SOLID/NOTES.md) | Done (5 of 5) | SRP, OCP, LSP, ISP, DIP |
+| 3. design-patterns | Next | Creational, Structural, and Behavioural patterns |
+| 4. PROBLEMS | Planned | Classic machine-coding / LLD problems |
 
 ---
 
@@ -24,6 +35,8 @@ Low-Level-Design-TS/
 ├── package.json
 ├── tsconfig.json
 ├── .gitignore
+├── scripts/
+│   └── run-all.mjs           # runs every example file, prints a pass/fail summary
 ├── OOPS/
 │   ├── NOTES.md
 │   ├── Abstraction.ts
@@ -47,22 +60,22 @@ Low-Level-Design-TS/
 ## Contents
 
 ### 1. [OOPS](./OOPS/NOTES.md)
-| # | Topic | Code Example |
-| --- | --- | --- |
-| 1 | [Abstraction](./OOPS/NOTES.md#1-abstraction) | [Abstraction.ts](./OOPS/Abstraction.ts) |
-| 2 | [Encapsulation](./OOPS/NOTES.md#2-encapsulation) | [Encapsulation.ts](./OOPS/Encapsulation.ts) |
-| 3 | [Inheritance](./OOPS/NOTES.md#3-inheritance) | [Inheritance.ts](./OOPS/Inheritance.ts) |
-| 4 | [Polymorphism](./OOPS/NOTES.md#4-polymorphism) | [Polymorphism.ts](./OOPS/Polymorphism.ts) |
-| 5 | [Composition vs Inheritance](./OOPS/NOTES.md#5-composition-vs-inheritance) | [Composition.ts](./OOPS/Composition.ts) |
+| # | Topic | Key idea | Code Example |
+| --- | --- | --- | --- |
+| 1 | [Abstraction](./OOPS/NOTES.md#1-abstraction) | A minimal contract that every implementation can genuinely fulfil | [Abstraction.ts](./OOPS/Abstraction.ts) |
+| 2 | [Encapsulation](./OOPS/NOTES.md#2-encapsulation) | Protect state and enforce invariants by controlling access | [Encapsulation.ts](./OOPS/Encapsulation.ts) |
+| 3 | [Inheritance](./OOPS/NOTES.md#3-inheritance) | Only for a true, stable, substitutable is-a; the base owns its rules | [Inheritance.ts](./OOPS/Inheritance.ts) |
+| 4 | [Polymorphism](./OOPS/NOTES.md#4-polymorphism) | Code against a contract; implementations supply the behaviour | [Polymorphism.ts](./OOPS/Polymorphism.ts) |
+| 5 | [Composition vs Inheritance](./OOPS/NOTES.md#5-composition-vs-inheritance) | Reuse and swap behaviour by composition; inherit only for real is-a | [Composition.ts](./OOPS/Composition.ts) |
 
 ### 2. [SOLID](./SOLID/NOTES.md)
-| # | Topic | Code Example |
-| --- | --- | --- |
-| 1 | [Single Responsibility Principle (SRP)](./SOLID/NOTES.md#1-single-responsibility-principle-srp) | [SingleResponsibility.ts](./SOLID/SingleResponsibility.ts) |
-| 2 | [Open/Closed Principle (OCP)](./SOLID/NOTES.md#2-openclosed-principle-ocp) | [OpenClosedPrinciple.ts](./SOLID/OpenClosedPrinciple.ts) |
-| 3 | [Liskov Substitution Principle (LSP)](./SOLID/NOTES.md#3-liskov-substitution-principle-lsp) | [LiskovSubstitutionPrinciple.ts](./SOLID/LiskovSubstitutionPrinciple.ts) |
-| 4 | [Interface Segregation Principle (ISP)](./SOLID/NOTES.md#4-interface-segregation-principle-isp) | [InterfaceSegregationPrinciple.ts](./SOLID/InterfaceSegregationPrinciple.ts) |
-| 5 | [Dependency Inversion Principle (DIP)](./SOLID/NOTES.md#5-dependency-inversion-principle-dip) | [DependencyInversionPrinciple.ts](./SOLID/DependencyInversionPrinciple.ts) |
+| # | Topic | Key idea | Code Example |
+| --- | --- | --- | --- |
+| 1 | [Single Responsibility Principle (SRP)](./SOLID/NOTES.md#1-single-responsibility-principle-srp) | Group what changes for the same reason; separate what changes for different reasons | [SingleResponsibility.ts](./SOLID/SingleResponsibility.ts) |
+| 2 | [Open/Closed Principle (OCP)](./SOLID/NOTES.md#2-openclosed-principle-ocp) | Close the design along the axes that really vary; keep wiring in one composition root | [OpenClosedPrinciple.ts](./SOLID/OpenClosedPrinciple.ts) |
+| 3 | [Liskov Substitution Principle (LSP)](./SOLID/NOTES.md#3-liskov-substitution-principle-lsp) | Substitutability is about behaviour, not syntax; verify with shared contract tests | [LiskovSubstitutionPrinciple.ts](./SOLID/LiskovSubstitutionPrinciple.ts) |
+| 4 | [Interface Segregation Principle (ISP)](./SOLID/NOTES.md#4-interface-segregation-principle-isp) | Judge interfaces from the client's side; small role interfaces | [InterfaceSegregationPrinciple.ts](./SOLID/InterfaceSegregationPrinciple.ts) |
+| 5 | [Dependency Inversion Principle (DIP)](./SOLID/NOTES.md#5-dependency-inversion-principle-dip) | Policy and details both depend on abstractions owned by the policy | [DependencyInversionPrinciple.ts](./SOLID/DependencyInversionPrinciple.ts) |
 
 ### 3. design-patterns *(Planned)*
 - Creational, Structural, and Behavioural patterns in TypeScript.
@@ -81,32 +94,35 @@ git clone https://github.com/Mayuurrr/Low-Level-Design-TS.git
 cd Low-Level-Design-TS
 ```
 
-Each `.ts` file is self-contained, uses `erasableSyntaxOnly`-compatible TypeScript (no runtime-only syntax like parameter properties or enums), and has no external package dependencies.
+Each `.ts` file is self-contained, uses `erasableSyntaxOnly`-compatible TypeScript (no runtime-only syntax like parameter properties or enums), and has no external runtime dependencies.
 
-### Option 1: Run all tests (`npm test`)
-
-Runs every example file and verifies its built-in assertions:
+### Option 1: Everything at once
 
 ```bash
-npm test
+npm run check      # type-check, then run every example file
 ```
 
-### Option 2: Run any file directly with Node.js (v22.18+)
+or separately:
 
 ```bash
-node OOPS/Abstraction.ts
-node OOPS/Encapsulation.ts
-node OOPS/Inheritance.ts
-node OOPS/Polymorphism.ts
-node OOPS/Composition.ts
-node SOLID/SingleResponsibility.ts
-node SOLID/OpenClosedPrinciple.ts
-node SOLID/LiskovSubstitutionPrinciple.ts
-node SOLID/InterfaceSegregationPrinciple.ts
+npm run typecheck  # strict TypeScript across the whole repo
+npm test           # runs every example file and prints a pass/fail summary
+```
+
+Filter by folder/name or print full output:
+
+```bash
+npm test -- solid        # only files whose path contains "solid"
+npm test -- --verbose    # also print each file's output
+```
+
+### Option 2: Run one file directly (Node.js v22.18+)
+
+```bash
 node SOLID/DependencyInversionPrinciple.ts
 ```
 
-*(On Node.js v22.6–v22.17, pass `--experimental-strip-types`.)*
+*(On Node.js v22.6 to v22.17, pass `--experimental-strip-types`.)*
 
 ### Option 3: Run with `tsx` or compile with `tsc`
 
@@ -125,8 +141,4 @@ node dist/OOPS/Abstraction.js
 
 ## Type-Checking
 
-Verify strict TypeScript compilation across the entire repository (`strict`, `noImplicitOverride`, `noUnusedParameters`, `noUncheckedIndexedAccess`, `erasableSyntaxOnly`):
-
-```bash
-npm run typecheck
-```
+`npm run typecheck` verifies strict TypeScript across the entire repository (`strict`, `noImplicitOverride`, `noUnusedParameters`, `noUncheckedIndexedAccess`, `noFallthroughCasesInSwitch`, `erasableSyntaxOnly`, `verbatimModuleSyntax`).

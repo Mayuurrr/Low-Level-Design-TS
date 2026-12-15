@@ -1,6 +1,23 @@
 /**
  * SOLID 5: DEPENDENCY INVERSION PRINCIPLE (DIP)
  *
+ * ORIGINAL STARTING CODE (violates DIP: it creates its own mailer and reads the real clock)
+ *
+ *   class EmailSender {
+ *     send(to: string, body: string): void { console.log(`SMTP -> ${to}: ${body}`); }
+ *   }
+ *
+ *   class SubscriptionExpiryNotifier {
+ *     private mailer = new EmailSender();
+ *
+ *     notifyIfExpiring(email: string, expiresAt: Date): boolean {
+ *       const daysLeft = Math.ceil((expiresAt.getTime() - Date.now()) / 86_400_000);
+ *       if (daysLeft < 0 || daysLeft > 3) return false;
+ *       this.mailer.send(email, `Your plan expires in ${daysLeft} day(s)`);
+ *       return true;
+ *     }
+ *   }
+ *
  * TASK
  * Decouple a subscription expiry notifier from concrete email transport and the system
  * clock by having high-level business rules own narrow interfaces (`NotificationSender`,
@@ -17,8 +34,26 @@
 
 // Consumer-owned abstractions (ports).
 
+class NotificationError extends Error {
+  readonly kind: "invalid-recipient" | "unavailable" | "timeout";
+
+  constructor(kind: "invalid-recipient" | "unavailable" | "timeout", message: string) {
+    super(message);
+    this.name = "NotificationError";
+    this.kind = kind;
+  }
+}
+
 interface NotificationSender {
-  // Rejects the Promise if sending fails.
+  // Contract (owned by the notifier, not by any transport):
+  // - Resolves once the provider has ACCEPTED the message. That does not guarantee delivery.
+  // - Rejects with NotificationError when it cannot be accepted:
+  //     "invalid-recipient": will never work, do not retry.
+  //     "unavailable":       transport problem, a retry may work.
+  //     "timeout":           no answer in time; the message may or may not have gone out.
+  // - Never hangs: an adapter must settle within its own configured timeout. The adapter owns
+  //   the timeout because only it can cancel the underlying connection; a timer wrapped around
+  //   send() by the caller could not stop a send that is still in flight.
   send(to: string, body: string): Promise<void>;
 }
 
@@ -37,6 +72,11 @@ class SubscriptionExpiryNotifier {
     this.clock = clock;
   }
 
+  // Input policy:
+  // - A blank email or a Clock that returns an invalid Date is a bug in the caller or the
+  //   infrastructure, so it throws.
+  // - An invalid or past expiry date is ordinary data, so it means "nothing to notify" and returns false.
+  // - A NotificationError from the sender is not caught here. The caller decides about retries.
   async notifyIfExpiring(email: string, expiresAt: Date): Promise<boolean> {
     if (!email.trim()) {
       throw new Error("Recipient email cannot be empty");
@@ -189,6 +229,26 @@ async function runTests(): Promise<void> {
     () => failingSenderNotifier.notifyIfExpiring("test@mail.com", new Date("2026-12-16T00:00:00Z")),
     "SMTP connection refused",
     "Sender failure propagation"
+  );
+
+  // A typed delivery failure reaches the caller unchanged, so the caller can decide whether to retry
+  const timingOutNotifier = new SubscriptionExpiryNotifier(
+    {
+      async send() {
+        throw new NotificationError("timeout", "SMTP did not answer in 5000 ms");
+      }
+    },
+    clock
+  );
+  let caught: unknown;
+  try {
+    await timingOutNotifier.notifyIfExpiring("test@mail.com", new Date("2026-12-16T00:00:00Z"));
+  } catch (err) {
+    caught = err;
+  }
+  assert(
+    caught instanceof NotificationError && caught.kind === "timeout",
+    "A typed NotificationError should propagate unchanged"
   );
 
   console.log("All tests passed");

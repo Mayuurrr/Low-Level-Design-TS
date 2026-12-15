@@ -4,8 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Low-Level Design (LLD) notes and runnable TypeScript examples for OOP, SOLID, Design Patterns, and Problems.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node OOPS/Abstraction.ts && node OOPS/Encapsulation.ts && node OOPS/Inheritance.ts && node OOPS/Polymorphism.ts && node OOPS/Composition.ts && node SOLID/SingleResponsibility.ts && node SOLID/OpenClosedPrinciple.ts && node SOLID/LiskovSubstitutionPrinciple.ts && node SOLID/InterfaceSegregationPrinciple.ts && node SOLID/DependencyInversionPrinciple.ts"
+    "test": "node scripts/run-all.mjs",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
   }
 }

@@ -23,20 +23,58 @@ type User = {
   readonly name: string;
 };
 
+class InvalidUserError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidUserError";
+  }
+}
+
+class DuplicateUserError extends Error {
+  constructor(id: string) {
+    super(`User already exists: ${id}`);
+    this.name = "DuplicateUserError";
+  }
+}
+
+// Role contracts. Each comment is the promise every implementation must keep.
+
 interface UserLookup {
+  // Returns a COPY of the user with this exact id, or undefined if there is none. Never throws for a missing id.
   findById(id: string): User | undefined;
 }
 
 interface UserListing {
+  // Returns COPIES of all users in insertion order. Changing the result never changes the store.
   findAll(): User[];
 }
 
 interface UserWriter {
+  // Stores a copy of the user.
+  // Throws InvalidUserError for a blank id or name, DuplicateUserError if the id already exists.
+  // A rejected save leaves the store unchanged.
   save(user: User): void;
 }
 
 interface UserDeleter {
+  // Removes the user with this id. Deleting a missing id is a no-op (it does not throw).
   delete(id: string): void;
+}
+
+function assertValidUser(user: User): void {
+  if (!user.id.trim()) throw new InvalidUserError("User id cannot be empty");
+  if (!user.name.trim()) throw new InvalidUserError("User name cannot be empty");
+}
+
+// One place defines the rules, so constructors and save() can never disagree.
+function copyValidUsers(users: readonly User[]): User[] {
+  const seen = new Set<string>();
+  return users.map(user => {
+    assertValidUser(user);
+    if (seen.has(user.id)) throw new DuplicateUserError(user.id);
+    seen.add(user.id);
+    return cloneUser(user);
+  });
 }
 
 function cloneUser(user: User): User {
@@ -47,7 +85,7 @@ class CachedUserReader implements UserLookup, UserListing {
   private readonly data: User[];
 
   constructor(data: readonly User[]) {
-    this.data = data.map(cloneUser);
+    this.data = copyValidUsers(data);
   }
 
   findById(id: string): User | undefined {
@@ -64,7 +102,7 @@ class InMemoryUserRepository implements UserLookup, UserListing, UserWriter, Use
   private readonly data: User[];
 
   constructor(data: readonly User[]) {
-    this.data = data.map(cloneUser);
+    this.data = copyValidUsers(data);
   }
 
   findById(id: string): User | undefined {
@@ -77,11 +115,8 @@ class InMemoryUserRepository implements UserLookup, UserListing, UserWriter, Use
   }
 
   save(user: User): void {
-    if (!user.id.trim()) throw new Error("User id cannot be empty");
-    if (!user.name.trim()) throw new Error("User name cannot be empty");
-    if (this.data.find(u => u.id === user.id)) {
-      throw new Error("User already exists");
-    }
+    assertValidUser(user);
+    if (this.data.some(u => u.id === user.id)) throw new DuplicateUserError(user.id);
     this.data.push(cloneUser(user));
   }
 
@@ -103,6 +138,9 @@ function registerUser(repo: UserWriter, user: User): void {
   repo.save(user);
 }
 
+// Check-then-act. This is safe ONLY because both roles are synchronous. With an async or
+// shared store, two callers can both pass the check and one save() fails. The client would
+// then need one atomic role (for example saveIfAbsent) instead of two.
 function registerIfNew(repo: UserLookup & UserWriter, user: User): void {
   if (repo.findById(user.id)) return;
   repo.save(user);
@@ -114,6 +152,17 @@ function removeUser(repo: UserDeleter, id: string): void {
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
+}
+
+function assertThrowsType(fn: () => unknown, errorType: new (...args: never[]) => Error, label: string): void {
+  try {
+    fn();
+  } catch (err) {
+    const got = err instanceof Error ? err.constructor.name : String(err);
+    assert(err instanceof errorType, `${label}: expected ${errorType.name}, got ${got}`);
+    return;
+  }
+  throw new Error(`Assertion failed: expected "${label}" to throw`);
 }
 
 function assertThrows(fn: () => unknown, messageIncludes: string, label: string): void {
@@ -159,6 +208,18 @@ function main(): void {
   assertThrows(() => registerUser(userInMemory, { id: "18", name: "Dup" }), "already exists", "Duplicate user");
   assertThrows(() => registerUser(userInMemory, { id: " ", name: "NoId" }), "id cannot be empty", "Empty id");
   assertThrows(() => registerUser(userInMemory, { id: "40", name: "  " }), "name cannot be empty", "Empty name");
+
+  // Typed errors, and constructors enforce the same rules as save()
+  assertThrowsType(() => registerUser(userInMemory, { id: "18", name: "Dup" }), DuplicateUserError, "Duplicate user type");
+  assertThrowsType(() => registerUser(userInMemory, { id: " ", name: "NoId" }), InvalidUserError, "Empty id type");
+  assertThrowsType(() => new InMemoryUserRepository([{ id: "1", name: "A" }, { id: "1", name: "B" }]), DuplicateUserError, "Repository constructor duplicate ids");
+  assertThrowsType(() => new InMemoryUserRepository([{ id: "", name: "A" }]), InvalidUserError, "Repository constructor blank id");
+  assertThrowsType(() => new CachedUserReader([{ id: "1", name: "A" }, { id: "1", name: "B" }]), DuplicateUserError, "Cache constructor duplicate ids");
+
+  // A rejected save leaves the store unchanged
+  const before = countUsers(userInMemory);
+  assertThrowsType(() => registerUser(userInMemory, { id: "18", name: "Again" }), DuplicateUserError, "Rejected save");
+  assert(countUsers(userInMemory) === before, "A rejected save must not change the store");
 
   // UserDeleter role
   removeUser(userInMemory, "25");

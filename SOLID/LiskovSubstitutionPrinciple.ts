@@ -294,6 +294,8 @@ interface Listable {
  * - read() throws FileNotFoundError for missing files.
  * - write() creates or overwrites files with exact content.
  * - Additional writes may fail with StorageWriteError.
+ * - An additional write either succeeds or throws StorageWriteError. Either way, every
+ *   earlier file is still there with its exact content.
  * - A failed write must not change existing data.
  * - Deleting a missing file does nothing.
  * - list() returns names in insertion order.
@@ -576,6 +578,31 @@ function contractTests(
     }
   });
 
+  check("Large content", store => {
+    const big = "x".repeat(100_000);
+    store.write("big.txt", big);
+    assert(store.read("big.txt") === big, "Large content was changed");
+  });
+
+  check("Extra write is all-or-nothing", store => {
+    const expected = new Map<string, string>();
+    for (let i = 0; i < minimumCapacity; i++) expected.set(`file-${i}.txt`, `value-${i}`);
+    for (const [name, content] of expected) store.write(name, content);
+
+    let failed = false;
+    try {
+      store.write("extra.txt", "extra");
+    } catch (error) {
+      assert(error instanceof StorageWriteError, "An extra write may only fail with StorageWriteError");
+      failed = true;
+    }
+
+    for (const [name, content] of expected) {
+      assert(store.read(name) === content, `${name} was lost or changed by the extra write`);
+    }
+    if (!failed) assert(store.read("extra.txt") === "extra", "The extra write succeeded but was not stored");
+  });
+
   return failures;
 }
 
@@ -660,6 +687,37 @@ class NeverOverwriteStore extends MemoryFileStore {
   override write(name: string, content: string): void {
     if (this.list().includes(name)) return;
     super.write(name, content);
+  }
+}
+
+class LargeContentTruncatingStore extends MemoryFileStore {
+  // Looks fine for short test strings, silently cuts anything over 1000 characters.
+  override write(name: string, content: string): void {
+    super.write(name, content.length > 1000 ? content.slice(0, 1000) : content);
+  }
+}
+
+class SilentEvictionStore implements FileStore {
+  // Holds two files. A third write "succeeds" but quietly deletes the oldest file.
+  readonly #inner = new MemoryFileStore();
+
+  read(name: string): string {
+    return this.#inner.read(name);
+  }
+
+  write(name: string, content: string): void {
+    this.#inner.write(name, content);
+    const names = this.#inner.list();
+    const oldest = names[0];
+    if (names.length > 2 && oldest !== undefined) this.#inner.delete(oldest);
+  }
+
+  delete(name: string): void {
+    this.#inner.delete(name);
+  }
+
+  list(): string[] {
+    return this.#inner.list();
   }
 }
 
@@ -749,7 +807,9 @@ function runPhase2(): void {
     ["LowercaseBrokenStore", () => new LowercaseBrokenStore(), "Preserves file names and order"],
     ["SortedListBrokenStore", () => new SortedListBrokenStore(), "Preserves file names and order"],
     ["NeverOverwriteStore", () => new NeverOverwriteStore(), "Overwrite"],
-    ["BlankNameAcceptedStore", () => new BlankNameAcceptedStore(), "Empty names are rejected"]
+    ["BlankNameAcceptedStore", () => new BlankNameAcceptedStore(), "Empty names are rejected"],
+    ["LargeContentTruncatingStore", () => new LargeContentTruncatingStore(), "Large content"],
+    ["SilentEvictionStore", () => new SilentEvictionStore(), "Extra write is all-or-nothing"]
   ];
 
   for (const [name, make, expectedFailure] of brokenStores) {
@@ -834,12 +894,16 @@ TrimmingBrokenStore Failed checks: [ 'Exact content: Content was changed' ]
 TruncatingBrokenStore Failed checks: [
   'Exact content: Content was changed',
   'Overwrite: Overwrite failed',
-  'Guaranteed capacity: File file-0.txt was not stored correctly'
+  'Guaranteed capacity: File file-0.txt was not stored correctly',
+  'Large content: Large content was changed',
+  'Extra write is all-or-nothing: file-0.txt was lost or changed by the extra write'
 ]
 LowercaseBrokenStore Failed checks: [ 'Preserves file names and order: File names or order changed' ]
 SortedListBrokenStore Failed checks: [ 'Preserves file names and order: File names or order changed' ]
 NeverOverwriteStore Failed checks: [ 'Exact content: Content was changed', 'Overwrite: Overwrite failed' ]
 BlankNameAcceptedStore Failed checks: [ 'Empty names are rejected: Empty name: expected an error' ]
+LargeContentTruncatingStore Failed checks: [ 'Large content: Large content was changed' ]
+SilentEvictionStore Failed checks: [ 'Extra write is all-or-nothing: File not found: file-0.txt' ]
 SilentDropQuota failures: [ 'Quota behaviour: Full storage: expected an error' ]
 Backup stopped: Storage is full
 Files copied: [ 'a.txt', 'b.txt' ]
