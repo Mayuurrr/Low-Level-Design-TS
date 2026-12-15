@@ -5,6 +5,7 @@
 1. [Single Responsibility Principle (SRP)](#1-single-responsibility-principle-srp) — [SingleResponsibility.ts](./SingleResponsibility.ts)
 2. [Open/Closed Principle (OCP)](#2-openclosed-principle-ocp) — [OpenClosedPrinciple.ts](./OpenClosedPrinciple.ts)
 3. [Liskov Substitution Principle (LSP)](#3-liskov-substitution-principle-lsp) — [LiskovSubstitutionPrinciple.ts](./LiskovSubstitutionPrinciple.ts)
+4. [Interface Segregation Principle (ISP)](#4-interface-segregation-principle-isp) — [InterfaceSegregationPrinciple.ts](./InterfaceSegregationPrinciple.ts)
 
 ---
 
@@ -363,3 +364,121 @@ In short: a subtype must not demand more on the way in or deliver less on the wa
 Write a shared contract test suite against the base interface checking every promised behaviour, postcondition, invariant, and documented error type, and run that exact suite against every implementation (such as `MemoryFileStore`, `LoggingFileStore`, and `QuotaFileStore`). If any implementation fails, it violates the contract.
 
 > **Remember:** Substitutability is about behaviour, not syntax—keep contracts honest, split capabilities that don't apply everywhere, and verify every implementation with a shared contract test suite.
+
+---
+
+## 4. Interface Segregation Principle (ISP)
+
+You already used this idea in LSP with `Readable`, `Writable`, `Deletable`, and `Listable`. ISP makes that rule explicit.
+
+### What ISP actually says
+
+> No client should be forced to depend on methods it does not use.
+
+The important word is **client**: the code that consumes an interface. ISP is judged from the **consumer's** side, not the implementer's. If a function needs one method but is handed an interface with eight, it now depends on seven things it doesn't care about.
+
+### Why a fat interface hurts
+
+```ts
+interface Worker {
+  work(): void;
+  eat(): void;
+  sleep(): void;
+}
+
+class Robot implements Worker {
+  work() { /* ... */ }
+  eat()   { throw new Error("Robots don't eat"); }   // forced to implement
+  sleep() { throw new Error("Robots don't sleep"); }
+}
+```
+
+Three concrete costs:
+
+- **Forced implementations.** Implementers must write methods they have no use for, usually as `throw new Error("not supported")` or empty bodies. That is a Liskov violation: a `Robot` used where a `Worker` is expected blows up. ISP violations are the usual cause of LSP violations.
+- **Ripple effects.** Change `eat()`'s signature and every implementer, every test fake, and every consumer that merely holds a `Worker` is affected—even code that never calls `eat()`.
+- **Heavy testing and coupling.** To test a function that needs one method, you must build a fake with eight. The function's real requirement is hidden behind a large type.
+
+### The fix: role interfaces
+
+Split the interface into small, role-based ones, each shaped by what a group of clients actually needs:
+
+```ts
+interface Workable  { work(): void; }
+interface Eatable   { eat(): void; }
+interface Sleepable { sleep(): void; }
+
+class Human implements Workable, Eatable, Sleepable { /* all three */ }
+class Robot implements Workable { /* only what it really does */ }
+
+function assignTask(w: Workable) { w.work(); } // depends on one method
+```
+
+An implementer can still provide many roles (`implements A, B, C`), and a client asks for exactly the role it needs. A client that needs two roles takes an intersection: `Readable & Listable` (as in `backup`) or `UserLookup & UserWriter` (as in `registerIfNew`).
+
+### ISP vs SRP
+
+They sound similar and interviewers like to mix them:
+
+- **SRP** asks: how many reasons does this *class* have to change?
+- **ISP** asks: how much of this *contract* does each *client* actually use?
+
+A class can satisfy SRP and still expose a fat interface, and a thin interface can sit on a class with several responsibilities. They reinforce each other, but check different things.
+
+### Don't over-split
+
+The failure mode is real. An interface per method makes everything unreadable and forces callers to juggle five types for one object. The test is the clients:
+
+- Group methods that are always used together by the same clients (`read` and `list` for a backup reader).
+- Split where different clients need different subsets. If every client uses every method, a single interface is correct, and splitting it is noise.
+- A fat interface isn't wrong on its own. It's wrong when some client is forced to depend on more than it needs.
+
+### TypeScript makes this cheap (and tempting to skip)
+
+- **Structural typing:** a class doesn't have to declare `implements Readable` for an object to be passed as one. Any object with a `read` method fits. So a consumer can define the tiny interface it needs right next to where it uses it, without anyone else's cooperation. Accept the narrowest type.
+- **`Pick<T, "a" | "b">`:** derives a narrower type from an existing interface without redefining it. Handy for a function that needs two methods of a big service, though a named role is clearer when the role recurs.
+- **Intersection types (`A & B`):** compose roles at the point of use.
+- **Parameter types as capability declarations:** `function render(user: Pick<User, "name" | "avatarUrl">)` tells the reader—and the compiler—exactly what `render` touches.
+- **React and NestJS:** a component receiving the whole `User` object when it only uses `user.name` has a fat props interface, making it hard to test and reuse. A NestJS controller that injects a service with 20 methods to call one is the same smell; many Nest codebases fix it by injecting small provider interfaces.
+
+### Where you'll see it in real code
+
+- A `Repository<T>` with `find`, `save`, `delete`, `bulkInsert`, `export`, `migrate`, where read-only consumers get all of it.
+- A `Logger` interface with `info`, `debug`, `audit`, `metrics`, `flush`, where the caller only needs `info`.
+- Plugin or driver interfaces with 15 methods, where most plugins support 4.
+- Test doubles that need 12 stubs to satisfy a type for a single call.
+
+### What I Got Wrong the First Time
+
+- **Untested `delete()` without a role interface:** `InMemoryUserRepository` exposed `delete(id)` without a matching `UserDeleter` role interface and left it unexercised in the demo.
+- **Missing assertions & duplicate defensive copies:** The initial demo printed outputs via `console.log` without `assert` checks, repeated defensive-copy mapping across `CachedUserReader` and `InMemoryUserRepository`, and didn't validate non-empty `id`/`name` on `save()`.
+
+### Interview Questions & Answers
+
+**1. What is ISP? Who is the "client" in "no client should be forced to depend on methods it doesn't use"?**
+
+ISP says that no client should be forced to depend on methods it doesn't use. Here, a **client** means the code that consumes an interface—such as a function, class, or service. For example, if a function only needs `work()`, it shouldn't depend on an interface that also contains `eat()` and `sleep()`. Instead, create smaller role interfaces based on what each client actually needs. This keeps dependencies minimal and makes code easier to maintain.
+
+**2. How does ISP relate to LSP and SRP?**
+
+- **ISP & LSP:** When a fat interface includes unnecessary methods, classes are forced to implement methods they don't support and often throw `"not supported"`, which breaks LSP when callers expect the full contract. Splitting fat interfaces via ISP prevents those forced LSP violations.
+- **ISP & SRP:** SRP focuses on the *implementer* (a class should have one reason to change), whereas ISP focuses on the *consumer* (clients should depend only on the methods they use). They reinforce each other while answering different questions.
+
+**3. An interface has 8 methods, and a class throws errors for 3. How would you refactor it?**
+
+First examine which methods different clients actually use together, then split the 8-method interface into smaller role-based interfaces. For example, instead of one `Worker` interface with `work()`, `eat()`, and `sleep()`, define `Workable`, `Eatable`, and `Sleepable`. A `Human` implements all three, while a `Robot` implements only `Workable`—eliminating unsupported stubs and runtime errors.
+
+**4. Can you take ISP too far? How do you decide how to split?**
+
+Yes. Creating a separate interface for every single method makes code noisy and forces callers to juggle too many tiny types. Split based on **client usage**: keep methods together if the same clients always use them together, and separate methods only when different clients need different subsets. A large interface isn't wrong unless clients are forced to depend on methods they don't need.
+
+**5. How does TypeScript's structural typing help with ISP?**
+
+Because TypeScript is structurally typed, a class doesn't need to explicitly `implements` a client's tiny interface to satisfy it—any object with the matching shape works. Consumers can define narrow interfaces right at the call site, use `Pick<T, ...>` to slice an existing contract, or combine roles with intersections like `UserLookup & UserWriter`. A function's parameter type directly acts as a capability declaration.
+
+**6. How would you apply ISP in React or NestJS?**
+
+- **React:** If a component only displays a user's name and avatar, pass `{ name: string; avatarUrl: string }` (or `Pick<User, "name" | "avatarUrl">`) instead of the entire `User` object, making the component easier to test and reuse.
+- **NestJS:** If a controller only calls one or two methods on a 15-method service, inject a narrower provider interface (or role token) rather than coupling the controller to the full service surface.
+
+> **Remember:** Judge interfaces from the client's perspective—split fat contracts into cohesive role interfaces (or compose them with `&` and `Pick`) so no consumer or test fake pays for methods it never calls.
