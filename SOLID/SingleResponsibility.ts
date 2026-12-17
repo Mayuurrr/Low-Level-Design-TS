@@ -44,6 +44,8 @@
  * class, and where the duplicate-email check lives and why).
  */
 
+// --- Implementation ---
+
 type User = { readonly email: string; readonly passwordHash: string };
 type EmailMessage = { readonly subject: string; readonly body: string };
 
@@ -204,6 +206,8 @@ class AlternateHasher implements PasswordHasher {
     return `alternate-demo-hash:${password.length}:${password.charCodeAt(0)}`;
   }
 }
+
+// --- Tests ---
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);

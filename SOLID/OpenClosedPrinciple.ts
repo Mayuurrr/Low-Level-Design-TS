@@ -56,23 +56,7 @@
  * of change you deliberately did not make extensible and why).
  */
 
-function assert(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(`Assertion failed: ${message}`);
-}
-
-function assertThrows(fn: () => unknown, check: (err: unknown) => boolean, label: string): void {
-  try {
-    fn();
-  } catch (err) {
-    assert(check(err), `${label}: unexpected error ${String(err)}`);
-    return;
-  }
-  throw new Error(`Assertion failed: expected "${label}" to throw`);
-}
-
-// ============================================================================
-// PHASE 1: REFACTOR (Core Contract, JsonExporter, CsvExporter, ReportService)
-// ============================================================================
+// --- Phase 1: Refactor (Core Contract, JsonExporter, CsvExporter, ReportService) ---
 
 type Row = Record<string, string | number>;
 
@@ -172,9 +156,7 @@ function runPhase1(): void {
   console.log("Phase 1 PASS");
 }
 
-// ============================================================================
-// PHASE 2: EXTENSION WITHOUT EDITING PHASE 1 (MarkdownExporter + Audit Decorator)
-// ============================================================================
+// --- Phase 2: Extension Without Editing Phase 1 (MarkdownExporter + Audit Decorator) ---
 
 // Structurally satisfied by Phase 1's ReportService without modifying ReportService.
 interface Report {
@@ -290,9 +272,26 @@ function runPhase2(): void {
   console.log("Phase 2 PASS");
 }
 
+// --- Tests ---
+
+function assert(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Error(`Assertion failed: ${message}`);
+}
+
+function assertThrows(fn: () => unknown, check: (err: unknown) => boolean, label: string): void {
+  try {
+    fn();
+  } catch (err) {
+    assert(check(err), `${label}: unexpected error ${String(err)}`);
+    return;
+  }
+  throw new Error(`Assertion failed: expected "${label}" to throw`);
+}
+
 function main(): void {
   runPhase1();
   runPhase2();
+  console.log("PASS");
 }
 
 main();
@@ -318,4 +317,5 @@ Audit entries: [
   { format: 'markdown', rowCount: 3 }
 ]
 Phase 2 PASS
+PASS
 */

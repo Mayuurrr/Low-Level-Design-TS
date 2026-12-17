@@ -661,6 +661,8 @@ True polymorphism means the actual object's implementation determines the behavi
 
 ## 5. Composition vs Inheritance
 
+### What composition actually is
+
 This is the last OOP topic, and it ties the previous four together. You've already met both halves of it: `Stack extends Array` was wrong because the `is-a` was false, and a subclass relying on `Base.addAll()` calling `this.add()` internally was the fragile base class problem. Now we turn those warnings into a design rule.
 
 ### The two relationships

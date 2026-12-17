@@ -32,6 +32,8 @@
  *    real SMTP calls or waiting on wall-clock time.
  */
 
+// --- Implementation ---
+
 // Consumer-owned abstractions (ports).
 
 class NotificationError extends Error {
@@ -137,6 +139,8 @@ class FakeSender implements NotificationSender {
     return [...this.messages];
   }
 }
+
+// --- Tests ---
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);

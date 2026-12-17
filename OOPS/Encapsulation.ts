@@ -1,5 +1,5 @@
 /**
- * TOPIC 2: ENCAPSULATION
+ * OOPS 2: ENCAPSULATION
  *
  * TASK
  * A food-delivery app has a customer Wallet. Customers top it up, and it pays for orders.
@@ -28,6 +28,8 @@
  * SUBMIT: code, demo output, 1-2 lines on design choices (private vs #, and what exactly
  * you return for the history and why).
  */
+
+// --- Implementation ---
 
 type Transaction = Readonly<{
   type: "CREDIT" | "DEBIT";
@@ -105,6 +107,8 @@ class Wallet {
     return { balanceInPaise: this.balanceInPaise };
   }
 }
+
+// --- Tests ---
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);

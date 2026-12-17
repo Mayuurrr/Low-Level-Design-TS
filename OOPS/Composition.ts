@@ -1,5 +1,5 @@
 /**
- * TOPIC 5: COMPOSITION vs INHERITANCE
+ * OOPS 5: COMPOSITION VS INHERITANCE
  *
  * TASK
  * Build a small logging system. A log call has a level and a message. Three things vary
@@ -34,6 +34,8 @@
  *
  * (The WARN level was added later, in the refactor round.)
  */
+
+// --- Implementation ---
 
 const LEVELS = ["DEBUG", "INFO", "WARN", "ERROR"] as const;
 type Level = typeof LEVELS[number];
@@ -170,6 +172,8 @@ class Logger {
     await this.destination.close();
   }
 }
+
+// --- Tests ---
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);

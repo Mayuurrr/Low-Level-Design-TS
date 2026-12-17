@@ -1,5 +1,5 @@
 /**
- * TOPIC 3: INHERITANCE
+ * OOPS 3: INHERITANCE
  *
  * TASK
  * An HR tool computes monthly pay for staff. Model the staff with inheritance.
@@ -34,6 +34,8 @@
  * SUBMIT: code, demo output, 1-2 lines on design choices (abstract vs concrete Employee,
  * AND name one kind of worker you would NOT model as a subclass of Employee, with the reason).
  */
+
+// --- Implementation ---
 
 function assertNonNegativeSafeInteger(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -146,6 +148,8 @@ class Manager extends Employee {
     return false;
   }
 }
+
+// --- Tests ---
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);

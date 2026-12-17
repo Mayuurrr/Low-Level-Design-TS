@@ -1,5 +1,5 @@
 /**
- * TOPIC 4: POLYMORPHISM
+ * OOPS 4: POLYMORPHISM
  *
  * TASK
  * At checkout, a shop applies ONE discount: whichever rule gives the customer the
@@ -39,6 +39,8 @@
  * lives and why; AND one place where you would use a discriminated union + switch
  * instead of polymorphism, with the reason).
  */
+
+// --- Implementation ---
 
 /** All monetary values are non-negative safe integers in paise. */
 interface Cart {
@@ -184,6 +186,8 @@ function applyBestDiscount(cart: Cart, rules: readonly DiscountRule[]): Discount
   };
 }
 
+// --- Tests ---
+
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
 }
@@ -247,7 +251,11 @@ export {};
 
 /*
 Expected output:
-Small Cart: { label: 'Flat ₹50 Off', discountInPaise: 5000, finalTotalInPaise: 25000 }
+Small Cart: {
+  label: 'Flat ₹50 Off',
+  discountInPaise: 5000,
+  finalTotalInPaise: 25000
+}
 Large Cart: {
   label: 'Bulk 20% Off (10+ items)',
   discountInPaise: 20000,

@@ -18,6 +18,8 @@
  * - Prove at compile time (@ts-expect-error) that CachedUserReader cannot be passed to registerUser.
  */
 
+// --- Implementation ---
+
 type User = {
   readonly id: string;
   readonly name: string;
@@ -149,6 +151,8 @@ function registerIfNew(repo: UserLookup & UserWriter, user: User): void {
 function removeUser(repo: UserDeleter, id: string): void {
   repo.delete(id);
 }
+
+// --- Tests ---
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);

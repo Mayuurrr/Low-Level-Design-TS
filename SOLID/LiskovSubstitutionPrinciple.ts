@@ -23,13 +23,7 @@
  *      implementations pass while intentionally broken implementations are caught.
  */
 
-function assert(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new Error(message);
-}
-
-// ============================================================================
-// PHASE 1: DIAGNOSING VIOLATIONS IN A NAIVE INHERITANCE HIERARCHY
-// ============================================================================
+// --- Phase 1: Diagnosing Violations in a Naive Inheritance Hierarchy ---
 
 function runPhase1(): void {
   /**
@@ -227,9 +221,7 @@ function runPhase1(): void {
   console.log("Phase 1 PASS");
 }
 
-// ============================================================================
-// PHASE 2: CONTRACT SPLIT, HONEST ERRORS & SHARED CONTRACT TESTS
-// ============================================================================
+// --- Phase 2: Contract Split, Honest Errors & Shared Contract Tests ---
 
 class FileNotFoundError extends Error {
   constructor(name: string) {
@@ -864,9 +856,16 @@ function runPhase2(): void {
   console.log("Phase 2 PASS");
 }
 
+// --- Tests ---
+
+function assert(condition: boolean, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
 function main(): void {
   runPhase1();
   runPhase2();
+  console.log("PASS");
 }
 
 main();
@@ -909,4 +908,5 @@ Backup stopped: Storage is full
 Files copied: [ 'a.txt', 'b.txt' ]
 Cleaned content: Clean me
 Phase 2 PASS
+PASS
 */

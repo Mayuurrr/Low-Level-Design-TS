@@ -22,7 +22,7 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | --- | --- | --- |
 | 1. [OOPS](./OOPS/NOTES.md) | Done (5 of 5) | Abstraction, Encapsulation, Inheritance, Polymorphism, Composition vs Inheritance |
 | 2. [SOLID](./SOLID/NOTES.md) | Done (5 of 5) | SRP, OCP, LSP, ISP, DIP |
-| 3. design-patterns | Next | Creational, Structural, and Behavioural patterns |
+| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy |
 | 4. PROBLEMS | Planned | Classic machine-coding / LLD problems |
 
 ---
@@ -35,8 +35,6 @@ Low-Level-Design-TS/
 ├── package.json
 ├── tsconfig.json
 ├── .gitignore
-├── scripts/
-│   └── run-all.mjs           # runs every example file, prints a pass/fail summary
 ├── OOPS/
 │   ├── NOTES.md
 │   ├── Abstraction.ts
@@ -51,7 +49,9 @@ Low-Level-Design-TS/
 │   ├── LiskovSubstitutionPrinciple.ts
 │   ├── InterfaceSegregationPrinciple.ts
 │   └── DependencyInversionPrinciple.ts
-├── design-patterns/          # Upcoming
+├── design-patterns/
+│   ├── NOTES.md
+│   └── Strategy.ts
 └── PROBLEMS/                 # Upcoming
 ```
 
@@ -77,8 +77,10 @@ Low-Level-Design-TS/
 | 4 | [Interface Segregation Principle (ISP)](./SOLID/NOTES.md#4-interface-segregation-principle-isp) | Judge interfaces from the client's side; small role interfaces | [InterfaceSegregationPrinciple.ts](./SOLID/InterfaceSegregationPrinciple.ts) |
 | 5 | [Dependency Inversion Principle (DIP)](./SOLID/NOTES.md#5-dependency-inversion-principle-dip) | Policy and details both depend on abstractions owned by the policy | [DependencyInversionPrinciple.ts](./SOLID/DependencyInversionPrinciple.ts) |
 
-### 3. design-patterns *(Planned)*
-- Creational, Structural, and Behavioural patterns in TypeScript.
+### 3. [design-patterns](./design-patterns/NOTES.md)
+| # | Pattern | Key idea | Code Example |
+| --- | --- | --- | --- |
+| 1 | [Strategy](./design-patterns/NOTES.md#1-strategy-pattern) | Encapsulate interchangeable algorithms behind a common interface and swap at runtime | [Strategy.ts](./design-patterns/Strategy.ts) |
 
 ### 4. PROBLEMS *(Planned)*
 - End-to-end machine-coding & LLD case studies.
@@ -106,14 +108,7 @@ or separately:
 
 ```bash
 npm run typecheck  # strict TypeScript across the whole repo
-npm test           # runs every example file and prints a pass/fail summary
-```
-
-Filter by folder/name or print full output:
-
-```bash
-npm test -- solid        # only files whose path contains "solid"
-npm test -- --verbose    # also print each file's output
+npm test           # runs every example file
 ```
 
 ### Option 2: Run one file directly (Node.js v22.18+)

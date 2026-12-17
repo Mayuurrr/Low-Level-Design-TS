@@ -1,5 +1,5 @@
 /**
- * TOPIC 1: ABSTRACTION
+ * OOPS 1: ABSTRACTION
  *
  * TASK
  * An e-commerce app needs to notify users that their order has shipped. Users can be
@@ -27,6 +27,8 @@
  * SUBMIT: code, a small runnable demo, 1-2 lines on design choices (interface vs
  * abstract class, and what you chose to hide inside the channels).
  */
+
+// --- Implementation ---
 
 interface User {
   readonly name: string;
@@ -154,6 +156,8 @@ async function notifyOrderShipped(
 
   return { succeeded, failed };
 }
+
+// --- Tests ---
 
 function assert(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Assertion failed: ${message}`);

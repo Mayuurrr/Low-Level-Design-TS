@@ -488,7 +488,7 @@ Because TypeScript is structurally typed, a class doesn't need to explicitly `im
 
 ## 5. Dependency Inversion Principle (DIP)
 
-### Definition and the "why"
+### What DIP actually says
 
 The formal version has two parts:
 
