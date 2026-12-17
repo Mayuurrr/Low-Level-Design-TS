@@ -3,6 +3,7 @@
 ## Table of Contents
 
 1. [Strategy Pattern](#1-strategy-pattern) — [Strategy.ts](./Strategy.ts)
+2. [Decorator Pattern](#2-decorator-pattern) — [Decorator.ts](./Decorator.ts)
 
 ---
 
@@ -149,3 +150,147 @@ Prefer **Strategy** by default for flexibility and easy testing; use **Template 
 - **Contract pressure:** All strategies must share the same method signature; if one strategy needs extra data, you either widen the shared parameter object or pass strategy-specific config into its constructor.
 
 > **Remember:** Use Strategy to replace growing type-based conditionals with interchangeable implementations behind a clean contract—and in TypeScript, reach for a plain function type whenever a strategy has no state or multiple methods.
+
+---
+
+## 2. Decorator Pattern
+
+### What it is and why it exists
+
+**Decorator** lets you add behaviour to an object by wrapping it in another object that implements the same interface. Each wrapper does its own bit of extra work, then delegates to the object it wraps. You can stack wrappers in any order and combination at runtime.
+
+It exists to avoid **subclass explosion**. If you want a coffee with optional milk, sugar, and an extra shot, inheritance forces `EspressoWithMilk`, `EspressoWithMilkAndSugar`, and so on—one class per combination. Decorator gives you $N$ small wrappers instead of $2^N$ subclasses. It follows the **Open/Closed Principle (OCP)** (extend by wrapping, not editing) and favours **composition over inheritance**.
+
+### Real-world analogy
+
+Layers of clothing. You're still the same person, but a jacket adds warmth and a raincoat adds waterproofing. You can stack them in any order, and each layer works without knowing what's beneath it.
+
+### Structure
+
+```text
+┌──────────────────┐
+│ <<interface>>    │
+│   Component      │◀──────────────────────┐
+│ operation()      │                       │ wraps (has-a)
+└────────▲─────────┘                       │
+         │ implements                      │
+┌────────┴──────────┐            ┌─────────┴──────────┐
+│ ConcreteComponent │            │     Decorator      │
+│ (the base object) │            │ inner: Component   │
+└───────────────────┘            │ operation() → inner│
+                                 └─────────▲──────────┘
+                                           │ extends
+                                  DecoratorA, DecoratorB
+```
+
+- **Component:** the shared interface.
+- **ConcreteComponent:** the plain base object being wrapped.
+- **Decorator:** implements `Component`, holds a `Component`, and forwards calls to it.
+- **ConcreteDecorators:** add behaviour before or after forwarding.
+
+### TypeScript example
+
+**Bad: subclass per combination**
+
+```ts
+class Message { send() { return "Hello"; } }
+class EncryptedMessage extends Message { send() { return `enc(${super.send()})`; } }
+class CompressedMessage extends Message { send() { return `zip(${super.send()})`; } }
+class EncryptedCompressedMessage extends Message {
+  send() { return `enc(zip(${super.send()}))`; }
+}
+// Add logging? Now you need Logged, LoggedEncrypted, LoggedCompressed, LoggedEncryptedCompressed...
+```
+
+**Good: Decorator**
+
+```ts
+interface Message {
+  send(): string;
+}
+
+class PlainMessage implements Message {
+  constructor(private text: string) {}
+  send() { return this.text; }
+}
+
+abstract class MessageDecorator implements Message {
+  constructor(protected inner: Message) {}
+  send() { return this.inner.send(); }
+}
+
+class Encrypted extends MessageDecorator {
+  send() { return `enc(${this.inner.send()})`; }
+}
+
+class Compressed extends MessageDecorator {
+  send() { return `zip(${this.inner.send()})`; }
+}
+
+const msg = new Encrypted(new Compressed(new PlainMessage("Hello")));
+console.log(msg.send()); // enc(zip(Hello))
+```
+
+Any combination, any order, no new combination classes.
+
+### When to use it, and when NOT to
+
+**Use it when:**
+
+- You need to add responsibilities to individual objects dynamically, without affecting other instances.
+- Combinations of optional features would otherwise cause subclass explosion.
+- You can't or shouldn't modify the original class (third-party or already-tested code).
+
+**Don't use it when:**
+
+- You have only one or two fixed variants—plain inheritance or a config option is simpler.
+- Order of wrapping matters a lot and is easy to get wrong (e.g., encrypt-then-compress vs compress-then-encrypt)—document it or hide it behind a builder.
+- The interface is large—every decorator must forward every method, which gets tedious.
+- Callers need the concrete type back—wrapping hides the underlying concrete class behind the shared interface.
+
+### TypeScript, Node and React notes
+
+- **Functions can be decorators.** Higher-order functions are the idiomatic TypeScript/JS version: `withLogging(fn)`, `withRetry(fn)`, and `withCache(fn)` each take a function and return a function with the same signature.
+- **Express/Koa middleware** is a decorator-like chain: each layer wraps the handler with extra behaviour.
+- **React:** Higher-Order Components (`withAuth(Component)`) are literally this pattern (custom hooks have mostly replaced them, though interviewers still ask about them).
+- **Don't confuse with `@decorator` syntax** (used in NestJS and Angular): `@Injectable()` / `@Get()` is a language feature for attaching metadata or modifying classes/methods at definition time, whereas the Decorator *pattern* is runtime object wrapping.
+
+### What I Got Wrong the First Time
+
+- **Naming decorators with action verbs vs noun layers:** Naming classes `AddMilk`, `AddSugar`, and `AddExtraShot` works, though in larger systems noun-style names (`MilkDecorator` or `WithMilk`) often read more naturally when stacked.
+- **Keeping forwarding consistent:** In a base decorator (`CoffeeDecorator`), keeping the inner `coffee` `private readonly` and delegating via `super.description()` / `super.cost()` prevents subclasses from bypassing the base delegation contract—though subclasses must remember to call `super`.
+- **Missing automated checks:** Relying on four `console.log` lines without `assert` checks wouldn't catch a wrong cost sum or flipped description order.
+
+### Interview Questions & Answers
+
+**1. Decorator vs Inheritance: why choose Decorator over subclassing?**
+
+Inheritance adds behaviour **statically at compile time** to an entire class and quickly causes a **combinatorial explosion** when features can be mixed and matched ($2^N$ subclasses for $N$ independent add-ons). Decorator adds behaviour **dynamically at runtime** to individual object instances by wrapping them, so $N$ small decorator classes cover every combination and can even be stacked repeatedly (e.g., double milk).
+
+**2. Decorator vs Proxy vs Adapter: how do they differ?**
+
+All three wrap another object, so interviewers compare them directly:
+
+| Pattern | Interface | Intent |
+| --- | --- | --- |
+| **Decorator** | Same interface as wrapped object | Adds extra behaviour/responsibilities and is stacked by the client |
+| **Proxy** | Same interface as wrapped object | Controls access (lazy loading, auth, rate limiting, caching) and often manages the target's lifecycle |
+| **Adapter** | Different (target) interface | Translates an incompatible interface into the one the client expects |
+
+**3. Does the order of decorators matter?**
+
+Often yes. Each decorator sees the result of the wrapper immediately inside it, so `Encrypted(Compressed(msg))` differs from `Compressed(Encrypted(msg))` (compressing already-encrypted random bytes barely shrinks anything). Even in `AddSugar(AddMilk(Espresso))`, the order changes the output string (`"Espresso, Milk, Sugar"` vs `"Espresso, Sugar, Milk"`). Always design and document the expected stacking order—or encapsulate standard combinations in a builder/factory.
+
+**4. What are the downsides of the Decorator pattern?**
+
+- **Lots of small wrapper classes and boilerplate:** If the component interface has 10 methods, every decorator must implement and forward all 10 (unless a base decorator forwards them).
+- **Order sensitivity and debugging:** Deeply nested stacks (`new A(new B(new C(base)))`) can be harder to inspect in a debugger and break if stacked in the wrong order.
+- **Loss of concrete identity:** Callers see only the interface (`Coffee`), not the concrete base class (`Espresso`).
+
+**5. What are real-world examples of the Decorator pattern?**
+
+- **Java I/O streams:** `new BufferedReader(new FileReader("data.txt"))`.
+- **Node/TypeScript utilities:** `withRetry(fn)`, `withTimeout(fn)`, `withCache(fn)`, and logging/auditing wrappers (such as `LoggingFileStore` in LSP and `AuditedReportService` in OCP).
+- **Web & UI:** Express/Koa middleware pipelines and React Higher-Order Components (`withAuth(Component)`).
+
+> **Remember:** Decorator wraps an object behind the same interface to layer behaviour dynamically at runtime—giving you $N$ composable wrappers instead of $2^N$ subclasses, as long as the interface stays small and stacking order is clear.
