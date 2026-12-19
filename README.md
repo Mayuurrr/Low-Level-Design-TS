@@ -22,7 +22,7 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | --- | --- | --- |
 | 1. [OOPS](./OOPS/NOTES.md) | Done (5 of 5) | Abstraction, Encapsulation, Inheritance, Polymorphism, Composition vs Inheritance |
 | 2. [SOLID](./SOLID/NOTES.md) | Done (5 of 5) | SRP, OCP, LSP, ISP, DIP |
-| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator |
+| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory |
 | 4. PROBLEMS | Planned | Classic machine-coding / LLD problems |
 
 ---
@@ -52,7 +52,8 @@ Low-Level-Design-TS/
 ├── design-patterns/
 │   ├── NOTES.md
 │   ├── Strategy.ts
-│   └── Decorator.ts
+│   ├── Decorator.ts
+│   └── Factory.ts
 └── PROBLEMS/                 # Upcoming
 ```
 
@@ -83,6 +84,7 @@ Low-Level-Design-TS/
 | --- | --- | --- | --- |
 | 1 | [Strategy](./design-patterns/NOTES.md#1-strategy-pattern) | Encapsulate interchangeable algorithms behind a common interface and swap at runtime | [Strategy.ts](./design-patterns/Strategy.ts) |
 | 2 | [Decorator](./design-patterns/NOTES.md#2-decorator-pattern) | Wrap an object behind the same interface to stack responsibilities dynamically at runtime | [Decorator.ts](./design-patterns/Decorator.ts) |
+| 3 | [Factory](./design-patterns/NOTES.md#3-factory-pattern) | Centralise object creation behind an interface using a registry lookup | [Factory.ts](./design-patterns/Factory.ts) |
 
 ### 4. PROBLEMS *(Planned)*
 - End-to-end machine-coding & LLD case studies.

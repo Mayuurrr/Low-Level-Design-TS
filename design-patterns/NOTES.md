@@ -4,6 +4,7 @@
 
 1. [Strategy Pattern](#1-strategy-pattern) — [Strategy.ts](./Strategy.ts)
 2. [Decorator Pattern](#2-decorator-pattern) — [Decorator.ts](./Decorator.ts)
+3. [Factory Pattern](#3-factory-pattern) — [Factory.ts](./Factory.ts)
 
 ---
 
@@ -294,3 +295,150 @@ Often yes. Each decorator sees the result of the wrapper immediately inside it, 
 - **Web & UI:** Express/Koa middleware pipelines and React Higher-Order Components (`withAuth(Component)`).
 
 > **Remember:** Decorator wraps an object behind the same interface to layer behaviour dynamically at runtime—giving you $N$ composable wrappers instead of $2^N$ subclasses, as long as the interface stays small and stacking order is clear.
+
+---
+
+## 3. Factory Pattern
+
+### What it is and why it exists
+
+A **Factory** moves the decision of which concrete class to create out of the client and into one dedicated place. The client asks for "a thing of kind X" and gets back an object through a common interface, without ever writing `new ConcreteClass()` itself.
+
+It exists because scattered `new` calls and `if/switch` chains on a type tie your code to concrete classes. Every new variant forces edits in every place that creates objects. With a factory, creation logic lives in one spot, and client code depends only on the interface (**Dependency Inversion**).
+
+You'll hear three related names in interviews:
+
+- **Simple Factory:** one class or function with a `create(type)` method. Not an official GoF pattern, but the most common form.
+- **Factory Method:** a base class declares `createProduct()`, and subclasses decide which product to make.
+- **Abstract Factory:** creates families of related objects (e.g., a Dark theme's button, input, and modal) that must match.
+
+### Real-world analogy
+
+Ordering at a restaurant. You say "one margherita" from the menu. The kitchen decides how it's made and which ingredients and oven to use. You get a pizza, and you never touch the dough.
+
+### Structure
+
+```text
+Client ──asks──▶ Factory.create(kind) ──returns──▶ <<interface>> Product
+                        │                                 ▲
+                        │ knows how to build              │ implements
+                        ▼                        ┌────────┼────────┐
+              (map / switch of kinds)       ProductA  ProductB  ProductC
+```
+
+- **Product:** the common interface.
+- **ConcreteProducts:** the variants.
+- **Factory:** picks and builds the right product.
+- **Client:** uses only `Product` and the factory.
+
+### TypeScript example
+
+**Bad: client builds concrete classes itself**
+
+```ts
+class EmailNotifier { send(msg: string) { console.log(`Email: ${msg}`); } }
+class SmsNotifier   { send(msg: string) { console.log(`SMS: ${msg}`); } }
+
+function notify(channel: string, msg: string) {
+  if (channel === "email") new EmailNotifier().send(msg);
+  else if (channel === "sms") new SmsNotifier().send(msg);
+  else throw new Error("Unknown channel");
+}
+// Every caller that creates notifiers repeats this switch. A new channel = edit all of them.
+```
+
+**Good: factory**
+
+```ts
+interface Notifier {
+  send(msg: string): void;
+}
+
+class EmailNotifier implements Notifier {
+  send(msg: string) { console.log(`Email: ${msg}`); }
+}
+
+class SmsNotifier implements Notifier {
+  send(msg: string) { console.log(`SMS: ${msg}`); }
+}
+
+type Channel = "email" | "sms";
+
+class NotifierFactory {
+  private static creators: Record<Channel, () => Notifier> = {
+    email: () => new EmailNotifier(),
+    sms: () => new SmsNotifier(),
+  };
+
+  static create(channel: Channel): Notifier {
+    return this.creators[channel]();
+  }
+}
+
+NotifierFactory.create("sms").send("Your OTP is 4821"); // SMS: Your OTP is 4821
+```
+
+Callers only know `Notifier` and the factory. Adding push means one new class and one map entry (and `Record<Channel, ...>` makes the compiler force you to handle every channel).
+
+### When to use it, and when NOT to
+
+**Use it when:**
+
+- The exact class depends on runtime input (config, env, request param, user choice).
+- Construction is non-trivial (many dependencies, setup steps) and you don't want callers repeating it.
+- You want to swap implementations in tests (e.g., a fake notifier).
+- You need families of matching objects (Abstract Factory).
+
+**Don't use it when:**
+
+- There's one concrete class and no real variation—a plain `new` is fine.
+- The factory just wraps a single constructor call and adds nothing.
+- The "type" switch would live in the factory and leak back into clients, meaning the abstraction isn't real.
+
+### TypeScript, Node and React notes
+
+- **Lookup map beats `switch`.** `Record<Kind, () => Product>` is the idiomatic TS factory: type-safe and easy to extend. Use a mutable registry (`register(kind, creator)`) when plugins or new types need to be added without editing the factory.
+- **Plain function:** a factory can be a function (`createLogger(env)`). You don't need a class unless it holds state.
+- **Node & NestJS:** `axios.create(config)` and `express.Router()` are factories. NestJS custom providers use `useFactory` to build dependencies at startup.
+- **React:** a component map (`const icons: Record<Kind, React.ComponentType> = {...}`) rendered with `React.createElement` or JSX is a factory for UI elements.
+
+### What I Got Wrong the First Time
+
+- **Casting errors instead of narrowing:** Writing `(error as Error).message` skipped runtime narrowing and didn't prove that unknown formats threw `UnknownFormatError` while duplicate registrations did not. Narrowing with `error instanceof Error` and checking `error instanceof UnknownFormatError` makes both explicit.
+- **Mutating an input array in place:** Calling `supported.sort()` inside `UnknownFormatError` sorted the passed-in array in place. Copying first (`[...supported].sort()`) avoids surprising callers.
+- **Not matching specified sample inputs:** Using different demo rows (`Mayur`/`Pooja`) than the spec's (`Asha`/`Ravi`) is harmless in a toy run, but sticking to requested sample inputs matters when specs define exact test vectors.
+
+### Interview Questions & Answers
+
+**1. Simple Factory vs Factory Method vs Abstract Factory: how do they differ?**
+
+| Variant | How it works | When to use |
+| --- | --- | --- |
+| **Simple Factory** | A single function or class method (`create(type)`) that selects and returns a concrete implementation | Most everyday cases (e.g., `ExporterFactory.create(format)`) when one lookup covers creation |
+| **Factory Method** | A base class defines a creation method that subclasses override to decide which product to instantiate | Frameworks where a base workflow stays fixed and subclasses plug in the object it creates |
+| **Abstract Factory** | An interface defining multiple creation methods for a **family** of related products that must be used together | UI themes (`LightFactory` / `DarkFactory` creating matching button + input + modal) or DB driver families |
+
+**2. Factory vs Strategy: what's the difference, and how do they work together?**
+
+- **Factory** is *creational*: it decides **which** object to instantiate and hides construction details.
+- **Strategy** is *behavioural*: it swaps **how** an existing context object performs an action behind an interface.
+
+They pair naturally in real applications: a factory resolves the right strategy from runtime input (e.g., `"csv"` or `"upi"`), and the context delegates work to that strategy without knowing its concrete class.
+
+**3. How do you keep a factory Open/Closed (OCP)?**
+
+Replace a hard-coded `if/switch` inside `create()` with a **registry** (`register(format, creator)`) backed by a map (`Object.create(null)` or `Map<string, Creator>`). Keep default registrations outside the factory (for example, in `registerDefaults(factory)` or a composition root) so new products are added by calling `register()` without editing the factory itself.
+
+Using `Object.create(null)` (or `Map`) also avoids prototype-pollution traps where keys like `"constructor"` or `"__proto__"` accidentally resolve on a plain `{}` object.
+
+**4. Why not just call `new ConcreteClass()` everywhere?**
+
+Calling `new` directly couples every caller to the concrete class, its constructor signature, and its dependencies. If construction changes or a new variant is introduced, every call site must be updated and retested. Centralising creation in a factory keeps callers coupled only to the interface, hides setup complexity, and makes swapping in test doubles straightforward.
+
+**5. What are the downsides of the Factory pattern?**
+
+- **Extra indirection:** Adds classes, interfaces, and wiring code—unnecessary overhead when there's only one concrete implementation with no foreseeable variation.
+- **Modification hotspot:** A static `switch`-based factory still has to be edited for every new product unless backed by a registry or compiler-checked `Record<UnionKey, Creator>`.
+- **Uniform constructor contract:** Callers using `create(kind)` share a generic creator signature; passing variant-specific configuration can become awkward unless each creator closes over its own config.
+
+> **Remember:** Centralise object creation behind a factory so clients depend only on the product interface—and use a registry (`register` + `create`) with `Object.create(null)` or `Map` to keep the factory itself Open/Closed.
