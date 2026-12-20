@@ -5,6 +5,7 @@
 1. [Strategy Pattern](#1-strategy-pattern) — [Strategy.ts](./Strategy.ts)
 2. [Decorator Pattern](#2-decorator-pattern) — [Decorator.ts](./Decorator.ts)
 3. [Factory Pattern](#3-factory-pattern) — [Factory.ts](./Factory.ts)
+4. [Observer Pattern](#4-observer-pattern) — [Observer.ts](./Observer.ts)
 
 ---
 
@@ -442,3 +443,148 @@ Calling `new` directly couples every caller to the concrete class, its construct
 - **Uniform constructor contract:** Callers using `create(kind)` share a generic creator signature; passing variant-specific configuration can become awkward unless each creator closes over its own config.
 
 > **Remember:** Centralise object creation behind a factory so clients depend only on the product interface—and use a registry (`register` + `create`) with `Object.create(null)` or `Map` to keep the factory itself Open/Closed.
+
+---
+
+## 4. Observer Pattern
+
+### What it is and why it exists
+
+**Observer** defines a one-to-many relationship: when one object (the **subject**) changes, every object that subscribed to it (the **observers**) is notified automatically. The subject only knows that observers implement a small interface—it doesn't know who they are or what they do.
+
+It exists to stop a subject from hard-coding calls to everything that cares about it. Without it, a class like `Order` ends up calling the email service, the SMS service, and analytics directly, and every new interested party means editing `Order`. With Observer, you add a new subscriber and the subject is untouched. It's **Open/Closed (OCP)** again, and **Dependency Inversion (DIP)** too, since the subject depends on an interface rather than concrete listeners.
+
+### Real-world analogy
+
+A YouTube channel. Viewers subscribe or unsubscribe whenever they like. When the creator uploads, every current subscriber gets notified. The creator never knows who the subscribers are or what each does with the notification.
+
+### Structure
+
+```text
+┌────────────────────┐   notifies   ┌──────────────────┐
+│      Subject       │─────────────▶│ <<interface>>    │
+│ observers: []      │   (many)     │    Observer      │
+│ subscribe(o)       │              │ update(event)    │
+│ unsubscribe(o)     │              └────────▲─────────┘
+│ notify(event)      │                       │ implements
+└────────────────────┘             ┌─────────┴─────────┐
+                              ObserverA           ObserverB
+```
+
+- **Subject:** holds the observer list and exposes `subscribe` / `unsubscribe`.
+- **Observer:** the interface with an `update(event)` method.
+- **ConcreteObservers:** react to the event in their own way.
+
+### TypeScript example
+
+**Bad: subject hard-codes its dependents**
+
+```ts
+class Order {
+  constructor(
+    private email: EmailService,
+    private sms: SmsService,
+    private analytics: Analytics
+  ) {}
+
+  markShipped(id: string) {
+    this.email.send(`Order ${id} shipped`);
+    this.sms.send(`Order ${id} shipped`);
+    this.analytics.track("shipped", id);
+    // New requirement (push notification)? Edit Order again.
+  }
+}
+```
+
+**Good: Observer**
+
+```ts
+interface Observer<T> {
+  update(event: T): void;
+}
+
+class Subject<T> {
+  private observers = new Set<Observer<T>>();
+
+  subscribe(observer: Observer<T>): () => void {
+    this.observers.add(observer);
+    return () => this.observers.delete(observer); // unsubscribe function
+  }
+
+  protected notify(event: T): void {
+    for (const o of [...this.observers]) o.update(event); // iterate a copy
+  }
+}
+
+class OrderTracker extends Subject<string> {
+  markShipped(id: string) { this.notify(id); }
+}
+
+const tracker = new OrderTracker();
+const stop = tracker.subscribe({ update: id => console.log(`Email: order ${id} shipped`) });
+tracker.subscribe({ update: id => console.log(`Analytics: shipped ${id}`) });
+
+tracker.markShipped("A1"); // both react
+stop();                    // email observer leaves; the other keeps working
+```
+
+### When to use it, and when NOT to
+
+**Use it when:**
+
+- A change in one object must trigger updates in others, and you don't know (or want to know) how many.
+- Listeners should be addable and removable at runtime.
+- You want to decouple a producer of events from the things reacting to them (UI updates, audit logs, alerts).
+
+**Don't use it when:**
+
+- There is exactly one fixed dependent—a direct call is clearer.
+- Notification order matters or updates cascade (`A` triggers `B` triggers `C`)—it becomes very hard to trace and debug.
+- Observers are heavy and events are frequent—notify cost grows with every subscriber.
+- You can't guarantee cleanup—forgotten subscribers leak memory and keep reacting.
+
+### TypeScript, Node and React notes
+
+- **Node's `EventEmitter`** (`on`, `off`, `emit`) is Observer. Remove listeners you add, or you get leaks and `MaxListenersExceededWarning`.
+- **Generic events:** type your events with generics (`Subject<PriceEvent>`) so `update()` gets a real type instead of `any`.
+- **Return an unsubscribe closure** from `subscribe()`. It's easier to use correctly than a separate `unsubscribe(observer)` and works nicely with cleanup functions.
+- **React:** `useEffect` that subscribes must return a cleanup. `useSyncExternalStore` is the official hook for subscribing to an external store; Redux's `store.subscribe` and RxJS Observables use the same idea.
+
+### What I Got Wrong the First Time
+
+- **Stale unsubscribe removing a later re-subscription:** Calling the same unsubscribe twice was safe, but `u1 = subscribe(o); u1(); subscribe(o); u1();` removed the *new* subscription and dropped events. Adding a per-subscription `isSubscribed` flag (and returning a no-op for duplicate subscribes) prevents an old handle from ever touching a newer subscription.
+- **Global name clash in script mode:** Naming the demo variable `const alert` clashed with the DOM global `alert` (`TS2451`) before making the file a module with `export {}` and renaming it to `priceAlert`.
+- **Publicly mutable `alerts` field:** Marking `readonly alerts: string[]` prevents callers from reassigning the array reference (and a getter/copy would go even further if external pushes must be blocked).
+
+### Interview Questions & Answers
+
+**1. Observer vs Pub/Sub: what is the difference?**
+
+| Aspect | Observer | Pub/Sub |
+| --- | --- | --- |
+| **Coupling** | Subject holds direct references to observers | Broker / event bus sits in between; neither side knows the other |
+| **Scope** | In-process | Can be in-process or distributed across services (Kafka, SNS, Redis) |
+| **Delivery** | Usually synchronous | Often asynchronous, queued, or retryable |
+| **Filtering** | Subject broadcasts to all subscribers (or subscribers filter) | Broker typically routes by topic or channel |
+
+**2. Push vs Pull model in Observer: which should you choose?**
+
+- **Push model:** The subject passes the event data directly to `update(event)`. Simpler and more decoupled because observers never hold a reference to the subject or poll it.
+- **Pull model:** The subject sends a minimal signal (or a reference to itself), and observers query only the fields they need. Useful when different observers need completely different slices of a large state object.
+
+**3. What is the lapsed listener problem, and how do you prevent it?**
+
+Because the subject holds strong references to subscribed observers, any observer that forgets to unsubscribe **cannot be garbage collected**—it leaks memory and keeps reacting to future events. Prevent it by returning an idempotent unsubscribe function from `subscribe()`, wiring cleanup in component/service teardown (`useEffect` cleanup, `onModuleDestroy`), or using `WeakRef` where appropriate.
+
+**4. What if an observer throws, subscribes, or unsubscribes during notification?**
+
+- **Mutating the list mid-loop:** Iterate over a **snapshot copy** (`[...this.observers]`) so a self-unsubscribing observer doesn't break iteration, and a newly subscribed observer doesn't receive the in-flight event.
+- **Failure isolation:** Wrap each `observer.update(event)` call in its own `try/catch` (and guard the optional `onError` handler too) so one failing observer never blocks the remaining observers or crashes the subject.
+- **Stale unsubscribe handles:** Guard each returned unsubscribe closure with a per-subscription `isSubscribed` boolean so calling an old handle later cannot accidentally remove a re-subscription.
+
+**5. Observer vs Mediator: how do they differ?**
+
+- **Observer** is **one-way, one-to-many** broadcasting: one subject emits events to independent observers that don't coordinate with one another.
+- **Mediator** centralises **many-to-many** communication: multiple peers send messages through a single coordinator that contains the interaction rules between them (e.g., a chat room or form controller).
+
+> **Remember:** Decouple event producers from listeners by iterating a snapshot copy with per-observer error isolation—and return an idempotent, per-subscription unsubscribe function to prevent lapsed listeners and stale unsubscribes.
