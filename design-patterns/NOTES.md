@@ -6,6 +6,7 @@
 2. [Decorator Pattern](#2-decorator-pattern) — [Decorator.ts](./Decorator.ts)
 3. [Factory Pattern](#3-factory-pattern) — [Factory.ts](./Factory.ts)
 4. [Observer Pattern](#4-observer-pattern) — [Observer.ts](./Observer.ts)
+5. [Command Pattern](#5-command-pattern) — [Command.ts](./Command.ts)
 
 ---
 
@@ -588,3 +589,155 @@ Because the subject holds strong references to subscribed observers, any observe
 - **Mediator** centralises **many-to-many** communication: multiple peers send messages through a single coordinator that contains the interaction rules between them (e.g., a chat room or form controller).
 
 > **Remember:** Decouple event producers from listeners by iterating a snapshot copy with per-observer error isolation—and return an idempotent, per-subscription unsubscribe function to prevent lapsed listeners and stale unsubscribes.
+
+---
+
+## 5. Command Pattern
+
+### What it is and why it exists
+
+**Command** turns a request (`"insert this text here"`, `"charge this card"`) into a standalone object. That object carries everything needed to perform the action: what to do, which object to do it on (the **receiver**), and with what parameters. Because the request is now an object, you can store it, queue it, log it, pass it around, run it later, and—if it knows how to reverse itself—undo it.
+
+It exists to decouple the thing that triggers an action (a button, shortcut, scheduler) from the thing that performs it. The **invoker** just calls `execute()` and has no idea what happens inside. This is also the standard way to build undo/redo, macros, and job queues.
+
+### Real-world analogy
+
+A restaurant order slip. The customer tells the waiter (invoker), who writes a ticket (command) and hands it to the kitchen (receiver). The ticket can be queued, reordered, or cancelled, and the waiter never cooks. The customer never talks to the chef.
+
+### Structure
+
+```text
+Client ──creates──▶ ConcreteCommand(receiver, params)
+                           │ implements
+                           ▼
+  Invoker ──calls──▶ <<interface>> Command
+(history stack)         execute()
+                        undo()
+                           │
+       ConcreteCommand.execute() ──calls──▶ Receiver.action()
+```
+
+- **Command:** the interface (`execute`, usually `undo`).
+- **ConcreteCommand:** holds the receiver and parameters, and remembers what it needs to undo itself.
+- **Receiver:** the object that does the real work.
+- **Invoker:** triggers commands and often keeps the history.
+
+### TypeScript example
+
+**Bad: undo built from a type switch**
+
+```ts
+class Editor {
+  text = "";
+  private log: { type: "insert" | "delete"; pos: number; value: string }[] = [];
+
+  undo() {
+    const last = this.log.pop();
+    if (!last) return;
+    if (last.type === "insert") {
+      this.text = this.text.slice(0, last.pos) + this.text.slice(last.pos + last.value.length);
+    } else if (last.type === "delete") {
+      this.text = this.text.slice(0, last.pos) + last.value + this.text.slice(last.pos);
+    }
+    // Every new action type means editing undo().
+  }
+}
+```
+
+**Good: Command**
+
+```ts
+interface Command {
+  execute(): void;
+  undo(): void;
+}
+
+class Doc { text = ""; }
+
+class AppendCommand implements Command {
+  constructor(private doc: Doc, private value: string) {}
+  execute() { this.doc.text += this.value; }
+  undo() { this.doc.text = this.doc.text.slice(0, -this.value.length); }
+}
+
+class History {
+  private done: Command[] = [];
+  run(cmd: Command) { cmd.execute(); this.done.push(cmd); }
+  undo() { this.done.pop()?.undo(); }
+}
+
+const doc = new Doc();
+const history = new History();
+history.run(new AppendCommand(doc, "Hello"));
+history.run(new AppendCommand(doc, " World"));
+history.undo();
+console.log(doc.text); // Hello
+```
+
+New actions are new classes. The invoker never changes, and each command knows how to reverse itself.
+
+### When to use it, and when NOT to
+
+**Use it when:**
+
+- You need undo/redo, or a history of actions.
+- Actions must be queued, scheduled, retried, or logged (job queues, audit trails).
+- You want macros or transactions (several actions as one).
+- You want to decouple UI triggers (buttons, shortcuts, menu items) from the logic.
+
+**Don't use it when:**
+
+- The action is a simple call and you'll never need to queue, log, or undo it—a plain function is enough.
+- The action can't be reversed (like sending an email) and you need undo—you'd need a compensating action instead.
+- It would create dozens of tiny classes for trivial operations—in TypeScript, a closure is often enough.
+
+### TypeScript, Node and React notes
+
+- **Closures vs classes:** a command can be just a function (`() => void`) or an object with `execute`/`undo` closures. Use a class when it needs state for undo.
+- **Serializable commands:** plain data like `{ type: "insert", pos, text }` can be persisted, sent over a network, or replayed. Closures can't.
+- **Node:** job queues (BullMQ, SQS messages) are serialized commands run later by a worker. Database migrations with `up`/`down` are commands too.
+- **React:** Redux actions are command-like—data describing "what to do" that a reducer executes. Undo/redo is typically `past`/`present`/`future` stacks in a `useReducer`. A shortcut map `Record<string, Command>` decouples keys from actions.
+
+### Interview Questions & Answers
+
+**1. Command vs Strategy: how do they differ?**
+
+- **Strategy** encapsulates *how* to perform one operation (an interchangeable algorithm, such as shipping pricing or sorting). You pick a strategy and run it immediately.
+- **Command** encapsulates *what* action to perform as an object (receiver + arguments + optional inverse) so it can be decoupled from the trigger, queued, logged, retried, composed into macros, or undone/redone later.
+
+**2. How do you implement undo/redo with Command?**
+
+Use **two stacks** (`undoStack` and `redoStack`):
+
+- **Execute a new command:** call `cmd.execute()`. Only if it succeeds, push it onto `undoStack` and **clear** `redoStack` (because a new branch of edits invalidates the old future).
+- **Undo:** pop the top command from `undoStack`, call `cmd.undo()`, and push it onto `redoStack`.
+- **Redo:** pop the top command from `redoStack`, call `cmd.execute()` again (so commands must be safely re-executable after `undo()`), and push it back onto `undoStack`.
+
+Each command stores whatever state it needs to reverse itself (for example, `DeleteCommand` remembers the exact substring it removed).
+
+**3. Command vs Memento for undo: when would you pick each?**
+
+| Aspect | Command | Memento |
+| --- | --- | --- |
+| **What is stored** | The inverse operation (delta) | A snapshot of the object's state |
+| **Memory cost** | Usually small (only what changed) | Can be large if the whole state is copied on every edit |
+| **Complexity** | Harder for complex actions that are tricky to invert | Simple to restore accurately |
+
+In real editors, the two are often **combined**: use commands for lightweight incremental edits and periodic mementos/checkpoints to bound replay cost.
+
+**4. How do you build a macro or transaction with Command?**
+
+Create a **composite command** (e.g., `MacroCommand`) that holds `Command[]` and implements `Command` itself:
+
+- **`execute()`:** runs children in order (`0..n-1`). If child `i` throws, roll back the children already executed in **reverse order** (`i-1..0` calling `undo()`), then rethrow the original error so the invoker never records a failed macro.
+- **`undo()`:** undoes all children in reverse order (`n-1..0`).
+
+**5. Where does Command show up in real systems?**
+
+- GUI menu items, toolbar buttons, and keyboard shortcuts (`Record<string, Command>`).
+- Undo/redo histories in text editors, design tools, and Redux (`past`/`present`/`future`).
+- Job queues and event-driven workers (BullMQ, SQS, background tasks).
+- Database migrations (`up()` / `down()`).
+- CQRS write commands, audit logs, and database transaction/WAL logs.
+
+> **Remember:** Package requests as objects with `execute()` and `undo()` to decouple invokers from receivers—pair two stacks (`undo`/`redo`) with rollback-safe macros to handle failures cleanly.
