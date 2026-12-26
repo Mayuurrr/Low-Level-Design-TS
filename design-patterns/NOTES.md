@@ -698,6 +698,12 @@ New actions are new classes. The invoker never changes, and each command knows h
 - **Node:** job queues (BullMQ, SQS messages) are serialized commands run later by a worker. Database migrations with `up`/`down` are commands too.
 - **React:** Redux actions are command-like—data describing "what to do" that a reducer executes. Undo/redo is typically `past`/`present`/`future` stacks in a `useReducer`. A shortcut map `Record<string, Command>` decouples keys from actions.
 
+### What I Got Wrong the First Time
+
+- **Empty `catch {}` hiding rollback failures:** During `MacroCommand.execute()`, silently swallowing errors thrown by a child's `undo()` left the document partially modified while only reporting the original error. Collecting rollback failures and throwing `MacroRollbackError(original, rollbackErrors)` when any undo fails (while still rethrowing the original error untouched on a clean rollback) makes partial rollbacks explicit.
+- **Unused `document` field in `Editor`:** Storing `private document: TextDocument` when `Editor` never reads it was dead state; renaming the parameter to `_document` keeps the constructor signature while satisfying `noUnusedParameters`.
+- **Casting errors instead of narrowing:** Replacing `(error as Error).message` with `error instanceof Error` narrowing ensures runtime safety.
+
 ### Interview Questions & Answers
 
 **1. Command vs Strategy: how do they differ?**
