@@ -73,12 +73,9 @@ class Wallet {
       throw new Error("Balance exceeds the safe integer limit");
     }
 
+    const timestamp = new Date(this.now().getTime());
     this.balanceInPaise += amountInPaise;
-    this.transactionHistory.push({
-      type: "CREDIT",
-      amountInPaise,
-      timestamp: new Date(this.now().getTime())
-    });
+    this.transactionHistory.push({ type: "CREDIT", amountInPaise, timestamp });
   }
 
   pay(amountInPaise: number): void {
@@ -88,12 +85,9 @@ class Wallet {
       throw new Error("Insufficient balance");
     }
 
+    const timestamp = new Date(this.now().getTime());
     this.balanceInPaise -= amountInPaise;
-    this.transactionHistory.push({
-      type: "DEBIT",
-      amountInPaise,
-      timestamp: new Date(this.now().getTime())
-    });
+    this.transactionHistory.push({ type: "DEBIT", amountInPaise, timestamp });
   }
 
   getTransactionHistory(): readonly Transaction[] {

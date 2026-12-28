@@ -26,6 +26,10 @@
  *
  * SUBMIT: code, a small runnable demo, 1-2 lines on design choices (interface vs
  * abstract class, and what you chose to hide inside the channels).
+ *
+ * FOLLOW-UP IMPLEMENTED BELOW
+ * Send a batch and report each channel's outcome. Look up contacts by channel name.
+ * Reject oversized SMS messages so callers can handle them without losing text.
  */
 
 // --- Implementation ---
@@ -138,12 +142,14 @@ async function notifyOrderShipped(
     message: `Hi ${user.name}, your order ${orderId} has been shipped!`
   };
 
-  const results = await Promise.allSettled(channels.map(ch => ch.send(user, notification)));
+  // An adapter may throw before it returns a promise. Isolate that failure too.
+  const batch = [...channels];
+  const results = await Promise.allSettled(batch.map(async ch => ch.send(user, notification)));
   const succeeded: string[] = [];
   const failed: Array<{ channel: string; error: Error }> = [];
 
   results.forEach((result, index) => {
-    const channel = channels[index];
+    const channel = batch[index];
     if (!channel) return;
 
     if (result.status === "fulfilled") {

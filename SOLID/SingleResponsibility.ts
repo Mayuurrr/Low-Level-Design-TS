@@ -42,6 +42,11 @@
  *
  * SUBMIT: code, demo output, 1-2 lines on design choices (the reason to change for each
  * class, and where the duplicate-email check lives and why).
+ *
+ * FOLLOW-UP IMPLEMENTED BELOW
+ * Registration now returns Promise<void> for async storage and delivery. The exercise
+ * adds independent email templates and audit formatting. Report failures after saving
+ * without skipping the other delivery step.
  */
 
 // --- Implementation ---
@@ -86,6 +91,7 @@ class ValidateCredentials implements CredentialValidator {
 }
 
 // Changes when the password hashing algorithm changes.
+// Demo stand-in only. Reversing a string is not password hashing.
 class HashPassword implements PasswordHasher {
   async hash(password: string): Promise<string> {
     return "hash:" + password.split("").reverse().join("");
@@ -186,12 +192,13 @@ class RegistrationService {
     const message = this.template.create(canonicalEmail);
     await this.repository.save({ email: canonicalEmail, passwordHash });
 
-    const sideEffects: ReadonlyArray<{ readonly name: string; readonly promise: Promise<void> }> = [
-      { name: "email", promise: this.emailSender.send(canonicalEmail, message) },
-      { name: "audit", promise: this.auditRecorder.audit(canonicalEmail) }
+    // Start each effect in its own async call so a synchronous throw cannot skip the other.
+    const sideEffects = [
+      { name: "email", run: () => this.emailSender.send(canonicalEmail, message) },
+      { name: "audit", run: () => this.auditRecorder.audit(canonicalEmail) }
     ];
 
-    const results = await Promise.allSettled(sideEffects.map(s => s.promise));
+    const results = await Promise.allSettled(sideEffects.map(async effect => effect.run()));
     results.forEach((result, index) => {
       if (result.status === "rejected") {
         const name = sideEffects[index]?.name ?? "unknown";

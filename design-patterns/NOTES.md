@@ -2,28 +2,48 @@
 
 ## Table of Contents
 
-1. [Strategy Pattern](#1-strategy-pattern) — [Strategy.ts](./Strategy.ts)
-2. [Decorator Pattern](#2-decorator-pattern) — [Decorator.ts](./Decorator.ts)
-3. [Factory Pattern](#3-factory-pattern) — [Factory.ts](./Factory.ts)
-4. [Observer Pattern](#4-observer-pattern) — [Observer.ts](./Observer.ts)
-5. [Command Pattern](#5-command-pattern) — [Command.ts](./Command.ts)
-6. [State Pattern](#6-state-pattern) — [State.ts](./State.ts)
+Imagine a food-delivery app. Read the middle columns first, then try naming the pattern before looking at the answer.
+
+| Topic | What needs to vary? | Food delivery example | Run the example |
+| --- | --- | --- | --- |
+| [Strategy Pattern](#1-strategy-pattern) | How a task is done | Calculate a delivery fee using standard or express pricing. | [Strategy.ts](./Strategy.ts) |
+| [Decorator Pattern](#2-decorator-pattern) | Which extras apply | Wrap a coffee with milk, then an extra shot. | [Decorator.ts](./Decorator.ts) |
+| [Factory Pattern](#3-factory-pattern) | Which object gets built | Create a receipt exporter from the requested format. | [Factory.ts](./Factory.ts) |
+| [Observer Pattern](#4-observer-pattern) | Who reacts to an event | Tell the customer and rider that the food is ready. | [Observer.ts](./Observer.ts) |
+| [Command Pattern](#5-command-pattern) | Which request to run later | Queue a print-receipt request. | [Command.ts](./Command.ts) |
+| [State Pattern](#6-state-pattern) | Which actions are allowed now | Cancelling a paid order triggers a refund. A delivered order rejects cancellation. | [State.ts](./State.ts) |
+
+---
+
+**Common interview mix-up.** A factory can **create** an express pricing strategy. Checkout **uses** that strategy to calculate a fee. The order's **state** decides whether checkout is still allowed. These patterns can work together.
+
+**Pattern families.** Creational patterns decide how objects are made (Factory). Structural patterns describe how objects fit together (Decorator). Behavioural patterns organise who does what and when (Strategy, Observer, Command and State).
+
+**Quick revision.** Read the core idea, trace the diagram and try answering the questions aloud. Use the design choices to explain when a simpler solution would work.
 
 ---
 
 ## 1. Strategy Pattern
 
-### What it is and why it exists
+### Core idea
 
-**Strategy** lets you define a family of interchangeable algorithms, put each behind a common interface, and pick one at runtime. The class that uses them (the **context**) doesn't know or care which one it's running.
+**Strategy puts interchangeable ways of doing one job behind a common operation.** The caller picks a strategy and the context delegates to it.
 
-It exists to eliminate `if/else` or `switch` chains that choose behaviour by type. Those chains grow with every new variant, and every change forces you to edit tested code. Strategy is the **Open/Closed Principle (OCP)** applied directly: add a new strategy class and leave existing code alone. It also relies on **Dependency Inversion (DIP)**, since the context depends on an interface rather than concrete algorithms.
+**Analogy.** Think of directions in a maps app. You choose walking, cycling or driving. The destination stays the same, but the route changes.
 
-### Real-world analogy
+### How it works
 
-Google Maps route modes. The destination is the same, but you choose driving, walking, or cycling, and each computes the route differently. The app (context) simply asks the chosen mode for a route.
+#### Trace [Strategy.ts](./Strategy.ts)
 
-### Structure
+| Same call | Selected strategy | Result |
+| --- | --- | ---: |
+| `calculate(2)` | Standard | ₹50 |
+| `calculate(2)` | Express | ₹100 + 2 × ₹10 = ₹120 |
+| `calculate(2)` | Free | ₹0 |
+
+The calculator checks the weight once. The strategy owns the pricing formula. Adding drone shipping only requires another implementation and a place to select it.
+
+#### Structure
 
 ```text
 ┌───────────────┐   has-a    ┌──────────────────┐
@@ -36,27 +56,18 @@ Google Maps route modes. The destination is the same, but you choose driving, wa
                StrategyA          StrategyB       StrategyC
 ```
 
-- **Strategy:** the common interface.
-- **ConcreteStrategy:** one algorithm implementation each.
-- **Context:** holds a strategy, delegates work to it, and can swap it at runtime.
+The **context** is `ShippingCalculator`. It holds one **strategy** and calls its `calculate` method. The three shipping classes are **concrete strategies**. The **client** chooses which one to supply.
+
+```text
+Before    calculate(weight, mode) → branch on every mode
+After     calculate(weight)       → selectedStrategy.calculate(weight)
+```
 
 ### TypeScript example
 
-**Bad: a conditional chain**
+**Before.** Checkout branches on every payment type. A new method requires another branch.
 
-```ts
-class Checkout {
-  pay(method: "card" | "upi" | "wallet", amount: number): string {
-    if (method === "card") return `Card: charged ${amount + amount * 0.02}`;
-    if (method === "upi") return `UPI: charged ${amount}`;
-    if (method === "wallet") return `Wallet: charged ${amount - 10}`;
-    throw new Error("Unknown method");
-  }
-}
-// New method (e.g. netbanking)? You must edit Checkout. Every method's logic lives in one class.
-```
-
-**Good: Strategy**
+**With Strategy**
 
 ```ts
 interface PaymentStrategy {
@@ -72,11 +83,12 @@ class UpiPayment implements PaymentStrategy {
 }
 
 class WalletPayment implements PaymentStrategy {
-  pay(amount: number) { return `Wallet: charged ${amount - 10}`; }
+  pay(amount: number) { return `Wallet: charged ${Math.max(0, amount - 10)}`; }
 }
 
 class Checkout {
-  constructor(private strategy: PaymentStrategy) {}
+  private strategy: PaymentStrategy;
+  constructor(strategy: PaymentStrategy) { this.strategy = strategy; }
   setStrategy(strategy: PaymentStrategy) { this.strategy = strategy; }
   pay(amount: number) { return this.strategy.pay(amount); }
 }
@@ -87,126 +99,79 @@ checkout.setStrategy(new CardPayment());
 console.log(checkout.pay(500));          // Card: charged 510
 ```
 
-Adding netbanking means writing one new class. `Checkout` stays untouched.
+### Design choices
 
-### When to use it, and when NOT to
+Use Strategy for independently changing algorithms such as pricing, routing and validation. If two variants only differ by a constant, a small configuration table is easier to read.
 
-**Use it when:**
+**Where does the choice go?** A registry can map a request value to an algorithm. The caller still has to choose a valid option. If a strategy needs its own settings, pass those when building it so other strategies can keep a simple method signature.
 
-- You have multiple ways to do the same job (pricing, sorting, routing, validation, payment, compression).
-- You see conditionals that switch on a `"type"` or `"mode"`.
-- The algorithm needs to change at runtime or per request.
-- You want each algorithm unit-tested in isolation.
+| Question | Strategy | Template Method |
+| --- | --- | --- |
+| What varies? | A whole algorithm | Selected steps in a shared sequence |
+| How? | Delegate to a collaborator | Override hooks in a subclass |
+| Can one instance switch? | Yes, if the context allows replacement | Usually the hooks belong to the chosen subclass |
 
-**Don't use it when:**
+If many requests share one calculator, changing its strategy for each request can affect other callers. Supplying the choice per calculation avoids shared mutable configuration.
 
-- You have only two stable variants that will never grow—a plain `if` is clearer.
-- The variants differ only by data, not behaviour—a config object is enough.
-- Callers would need to understand every strategy's internals just to pick one—you've moved the complexity, not removed it.
+#### TypeScript, Node and React notes
 
-### TypeScript, Node and React notes
-
-- **Functions are strategies.** In TypeScript, a strategy is often just a function type: `type Discount = (price: number) => number`. Use a class only when the strategy needs state or multiple methods.
-- **Lookup map instead of `switch`:** `const strategies: Record<PaymentMethod, PaymentStrategy> = {...}` selects the strategy from a string key, such as a request parameter. This is where Strategy meets Factory.
-- **Node:** Passport.js authentication strategies are a textbook real-world example. `Array.prototype.sort(compareFn)` is Strategy too.
-- **React:** Passing a render function or a component as a prop (`renderItem`, `as={Component}`) is Strategy, as is picking a validator or formatter function per form field.
+A function can be a strategy. Think of `array.sort(compareFn)`, a form validator or a React `renderItem` prop. A class becomes useful when a strategy needs configuration or related operations.
+Node authentication handlers and form validators can also use this approach. A simple type such as `type PriceRule = (amount: number) => number` is enough for a single calculation.
 
 ### What I Got Wrong the First Time
 
-- **Swallowing the error in `catch`:** Printing a fixed `"Invalid weight caught"` string ignored the actual caught `error`, so any unexpected exception inside a strategy would have been disguised as a validation failure. Narrowing `error instanceof Error` and asserting the message (and rethrowing unexpected errors) verifies the real cause.
-- **Naming the role interface `ShippingType`:** `ShippingType` reads like an enum or category tag rather than a behavioural contract. Renaming it to `ShippingStrategy` makes the pattern and role clear.
-- **Unused parameters under strict TypeScript:** `StandardShipping` and `FreeShipping` don't use `weightKg`, which fails `noUnusedParameters` unless prefixed with `_weightKg`.
+- **Testing the wrong failure.** Catching any error can hide a broken algorithm. Verify the expected error and message.
+- **Naming.** `ShippingStrategy` describes behaviour. `ShippingType` sounds like a label that callers will switch on.
+- **Unused inputs.** A flat rate can ignore the weight. `_weightKg` signals that choice to readers and satisfies `noUnusedParameters`.
 
 ### Interview Questions & Answers
 
-**1. Strategy vs State: what is the difference if their UML structure looks almost identical?**
+**1. Strategy or State?** In Strategy the caller picks a way to do the job. In State the previous action can change how the next call behaves.
 
-Both patterns delegate work from a `Context` to an interface, so their class diagrams look nearly identical, but their **intent and control flow** differ:
+**2. How does it support OCP and DIP?** The calculator depends on a pricing contract. A new formula can implement that contract without changing the calculator.
 
-- **Strategy:** The *client* chooses which strategy to pass to the context, strategies are independent and unaware of one another, and each represents a different way to perform the same operation (e.g., `CardPayment` vs `UpiPayment`).
-- **State:** The *context or the state objects themselves* manage transitions as the object's lifecycle evolves, and states often know about neighbouring states so they can transition the context to the next state (e.g., an `Order` moving from `Draft` → `Paid` → `Shipped`).
+**3. Strategy or Template Method?** Strategy delegates an algorithm to another object. Template Method keeps the steps in a base class and lets subclasses customise particular steps.
 
-**2. How does Strategy relate to the Open/Closed Principle (OCP) and Dependency Inversion (DIP)?**
+**4. Where does selection happen?** At the application boundary, often through a registry keyed by the user's choice. The pricing code stays independent of the selection rule.
 
-- **OCP:** Instead of modifying an `if/else` or `switch` inside `Checkout` or `ShippingCalculator` every time a new rule arrives, you extend the system by adding a new class implementing the strategy interface. The context remains closed for modification and open for extension.
-- **DIP:** The context (high-level policy) depends on an abstraction (`ShippingStrategy`) that it owns rather than concrete implementations (`ExpressShipping`, `StandardShipping`). Any wiring happens in the composition root or a lookup registry.
+**5. What does it cost?** More objects or functions to wire together. If only one variant needs extra data, pass that configuration when constructing it.
 
-**3. Strategy vs Template Method: when would you pick one over the other?**
-
-| Aspect | Strategy | Template Method |
-| --- | --- | --- |
-| **Mechanism** | Composition (delegates to an injected object) | Inheritance (subclass overrides `protected` hook steps) |
-| **Granularity** | Swaps the *entire* algorithm | Varies only *specific steps* inside a fixed skeleton |
-| **When chosen** | Runtime (can swap dynamically via `setStrategy()`) | Compile-time (fixed by subclass instantiation) |
-| **Coupling** | Loose (only depends on the interface) | Tighter (subclass coupled to base class lifecycle) |
-
-Prefer **Strategy** by default for flexibility and easy testing; use **Template Method** when a base class must guarantee an invariant step order and subclasses only plug in small hooks.
-
-**4. How do you pick a strategy at runtime without reintroducing a big `switch`?**
-
-- **Direct injection:** The caller or composition root passes the chosen strategy into the constructor (`new ShippingCalculator(new ExpressShipping())`) or swaps it via `setStrategy(...)`.
-- **Registry / lookup map:** When choosing from an input key (such as an API query parameter `"express"`), map keys to strategies in a `Map<string, ShippingStrategy>` or `Record<Mode, ShippingStrategy>` (often wrapped in a Factory). Adding a new mode is one entry in the registry, and TypeScript's `Record<UnionKey, Strategy>` enforces at compile time that no key is forgotten.
-
-**5. What are the downsides of the Strategy pattern?**
-
-- **Extra classes and indirection:** Over-engineering if you only have one or two simple, stable branches—a plain `if` or a single function type (`(weightKg: number) => number`) is cleaner in TypeScript.
-- **Client awareness:** Callers (or a factory) must know which concrete strategies exist in order to pick the right one.
-- **Contract pressure:** All strategies must share the same method signature; if one strategy needs extra data, you either widen the shared parameter object or pass strategy-specific config into its constructor.
-
-> **Remember:** Use Strategy to replace growing type-based conditionals with interchangeable implementations behind a clean contract—and in TypeScript, reach for a plain function type whenever a strategy has no state or multiple methods.
+> **Remember** — Same job, different algorithm.
 
 ---
 
 ## 2. Decorator Pattern
 
-### What it is and why it exists
+### Core idea
 
-**Decorator** lets you add behaviour to an object by wrapping it in another object that implements the same interface. Each wrapper does its own bit of extra work, then delegates to the object it wraps. You can stack wrappers in any order and combination at runtime.
+**Decorator adds behaviour by wrapping an object that already implements the same interface.** Each layer can do work before or after delegating.
 
-It exists to avoid **subclass explosion**. If you want a coffee with optional milk, sugar, and an extra shot, inheritance forces `EspressoWithMilk`, `EspressoWithMilkAndSugar`, and so on—one class per combination. Decorator gives you $N$ small wrappers instead of $2^N$ subclasses. It follows the **Open/Closed Principle (OCP)** (extend by wrapping, not editing) and favours **composition over inheritance**.
+**Analogy.** Think of a coffee order. A second helping of milk costs another ₹20. You can add it without inventing a new coffee type.
 
-### Real-world analogy
+### How it works
 
-Layers of clothing. You're still the same person, but a jacket adds warmth and a raincoat adds waterproofing. You can stack them in any order, and each layer works without knowing what's beneath it.
+#### Read [Decorator.ts](./Decorator.ts) from the inside out
 
-### Structure
+| Layer | Description | Cost |
+| --- | --- | ---: |
+| Base | Espresso | ₹100 |
+| Add milk | Espresso, Milk | ₹120 |
+| Add sugar | Espresso, Milk, Sugar | ₹125 |
+
+The **component** is the common `Coffee` interface. `Espresso` is the base component. Each decorator also implements `Coffee` and stores another `Coffee`.
 
 ```text
-┌──────────────────┐
-│ <<interface>>    │
-│   Component      │◀──────────────────────┐
-│ operation()      │                       │ wraps (has-a)
-└────────▲─────────┘                       │
-         │ implements                      │
-┌────────┴──────────┐            ┌─────────┴──────────┐
-│ ConcreteComponent │            │     Decorator      │
-│ (the base object) │            │ inner: Component   │
-└───────────────────┘            │ operation() → inner│
-                                 └─────────▲──────────┘
-                                           │ extends
-                                  DecoratorA, DecoratorB
+Calls     Client ──▶ AddSugar ──▶ AddMilk ──▶ Espresso
+Returns   ₹125   ◀── add ₹5   ◀── add ₹20 ◀── ₹100
 ```
 
-- **Component:** the shared interface.
-- **ConcreteComponent:** the plain base object being wrapped.
-- **Decorator:** implements `Component`, holds a `Component`, and forwards calls to it.
-- **ConcreteDecorators:** add behaviour before or after forwarding.
+Calls go inward. Each layer adds its price on the way back. A common base decorator can forward operations that a particular topping leaves unchanged.
 
 ### TypeScript example
 
-**Bad: subclass per combination**
+**Before.** A separate subclass for every message combination quickly leads to names like `EncryptedCompressedMessage`.
 
-```ts
-class Message { send() { return "Hello"; } }
-class EncryptedMessage extends Message { send() { return `enc(${super.send()})`; } }
-class CompressedMessage extends Message { send() { return `zip(${super.send()})`; } }
-class EncryptedCompressedMessage extends Message {
-  send() { return `enc(zip(${super.send()}))`; }
-}
-// Add logging? Now you need Logged, LoggedEncrypted, LoggedCompressed, LoggedEncryptedCompressed...
-```
-
-**Good: Decorator**
+**With Decorator**
 
 ```ts
 interface Message {
@@ -214,66 +179,55 @@ interface Message {
 }
 
 class PlainMessage implements Message {
-  constructor(private text: string) {}
+  private readonly text: string;
+  constructor(text: string) { this.text = text; }
   send() { return this.text; }
 }
 
 abstract class MessageDecorator implements Message {
-  constructor(protected inner: Message) {}
+  private readonly inner: Message;
+  constructor(inner: Message) { this.inner = inner; }
   send() { return this.inner.send(); }
 }
 
 class Encrypted extends MessageDecorator {
-  send() { return `enc(${this.inner.send()})`; }
+  override send() { return `enc(${super.send()})`; }
 }
 
 class Compressed extends MessageDecorator {
-  send() { return `zip(${this.inner.send()})`; }
+  override send() { return `zip(${super.send()})`; }
 }
 
 const msg = new Encrypted(new Compressed(new PlainMessage("Hello")));
 console.log(msg.send()); // enc(zip(Hello))
 ```
 
-Any combination, any order, no new combination classes.
+Here `enc` and `zip` are labels to show the order of calls.
 
-### When to use it, and when NOT to
+### Design choices
 
-**Use it when:**
+Use it for optional, stackable features such as toppings, logging or timing. A single fixed choice often needs only configuration. When order is critical, provide a factory that builds the correct sequence.
 
-- You need to add responsibilities to individual objects dynamically, without affecting other instances.
-- Combinations of optional features would otherwise cause subclass explosion.
-- You can't or shouldn't modify the original class (third-party or already-tested code).
+**Why it scales.** With n independent yes/no options you can have 2ⁿ combinations. A wrapper per option gives n reusable layers. You can also repeat a layer or combine it with another base coffee.
 
-**Don't use it when:**
+**Trade-off.** The client sees the shared contract. If it repeatedly needs the original object's special methods or must unwrap five layers to debug a price, reconsider the boundary.
 
-- You have only one or two fixed variants—plain inheritance or a config option is simpler.
-- Order of wrapping matters a lot and is easy to get wrong (e.g., encrypt-then-compress vs compress-then-encrypt)—document it or hide it behind a builder.
-- The interface is large—every decorator must forward every method, which gets tedious.
-- Callers need the concrete type back—wrapping hides the underlying concrete class behind the shared interface.
+**Order can change the result.** On ₹100, a ₹10 discount followed by a 10% fee gives ₹99. Applying the fee first and then the discount gives ₹100. Decide and document the order.
 
-### TypeScript, Node and React notes
+#### TypeScript, Node and React notes
 
-- **Functions can be decorators.** Higher-order functions are the idiomatic TypeScript/JS version: `withLogging(fn)`, `withRetry(fn)`, and `withCache(fn)` each take a function and return a function with the same signature.
-- **Express/Koa middleware** is a decorator-like chain: each layer wraps the handler with extra behaviour.
-- **React:** Higher-Order Components (`withAuth(Component)`) are literally this pattern (custom hooks have mostly replaced them, though interviewers still ask about them).
-- **Don't confuse with `@decorator` syntax** (used in NestJS and Angular): `@Injectable()` / `@Get()` is a language feature for attaching metadata or modifying classes/methods at definition time, whereas the Decorator *pattern* is runtime object wrapping.
+A higher-order function like `withLogging(fn)` can wrap a function. React higher-order components wrap components. TypeScript's `@decorator` syntax is a separate language feature that can modify a class or its members when the class is defined. Middleware can use a similar structure when one layer runs code before and after the next handler.
 
 ### What I Got Wrong the First Time
 
-- **Naming decorators with action verbs vs noun layers:** Naming classes `AddMilk`, `AddSugar`, and `AddExtraShot` works, though in larger systems noun-style names (`MilkDecorator` or `WithMilk`) often read more naturally when stacked.
-- **Keeping forwarding consistent:** In a base decorator (`CoffeeDecorator`), keeping the inner `coffee` `private readonly` and delegating via `super.description()` / `super.cost()` prevents subclasses from bypassing the base delegation contract—though subclasses must remember to call `super`.
-- **Missing automated checks:** Relying on four `console.log` lines without `assert` checks wouldn't catch a wrong cost sum or flipped description order.
+- **Skipping delegation.** A topping that returns its own price alone loses the base cost. Call `super.cost()` before adding the extra amount.
+- **Checking price alone.** Reversing milk and sugar keeps the total but changes the description. Test both, plus repeated toppings.
 
 ### Interview Questions & Answers
 
-**1. Decorator vs Inheritance: why choose Decorator over subclassing?**
+**1. Why prefer this to a subclass per combination?** Three independent yes/no add-ons give eight possible combinations. Three wrappers can express those combinations and repeated layers.
 
-Inheritance adds behaviour **statically at compile time** to an entire class and quickly causes a **combinatorial explosion** when features can be mixed and matched ($2^N$ subclasses for $N$ independent add-ons). Decorator adds behaviour **dynamically at runtime** to individual object instances by wrapping them, so $N$ small decorator classes cover every combination and can even be stacked repeatedly (e.g., double milk).
-
-**2. Decorator vs Proxy vs Adapter: how do they differ?**
-
-All three wrap another object, so interviewers compare them directly:
+**2. Decorator, Proxy or Adapter?**
 
 | Pattern | Interface | Intent |
 | --- | --- | --- |
@@ -281,76 +235,54 @@ All three wrap another object, so interviewers compare them directly:
 | **Proxy** | Same interface as wrapped object | Controls access (lazy loading, auth, rate limiting, caching) and often manages the target's lifecycle |
 | **Adapter** | Different (target) interface | Translates an incompatible interface into the one the client expects |
 
-**3. Does the order of decorators matter?**
+**3. Does order matter?** Yes. `AddSugar(AddMilk(...))` appends milk first. Changing the nesting changes which result the next layer sees.
 
-Often yes. Each decorator sees the result of the wrapper immediately inside it, so `Encrypted(Compressed(msg))` differs from `Compressed(Encrypted(msg))` (compressing already-encrypted random bytes barely shrinks anything). Even in `AddSugar(AddMilk(Espresso))`, the order changes the output string (`"Espresso, Milk, Sugar"` vs `"Espresso, Sugar, Milk"`). Always design and document the expected stacking order—or encapsulate standard combinations in a builder/factory.
+**4. What are the downsides?** Deep wrapper chains are harder to debug. A wide interface also needs more forwarding methods.
 
-**4. What are the downsides of the Decorator pattern?**
+**5. Where else does it appear?** Buffered readers, retry wrappers and the [audited report service](../SOLID/OpenClosedPrinciple.ts).
 
-- **Lots of small wrapper classes and boilerplate:** If the component interface has 10 methods, every decorator must implement and forward all 10 (unless a base decorator forwards them).
-- **Order sensitivity and debugging:** Deeply nested stacks (`new A(new B(new C(base)))`) can be harder to inspect in a debugger and break if stacked in the wrong order.
-- **Loss of concrete identity:** Callers see only the interface (`Coffee`), not the concrete base class (`Espresso`).
-
-**5. What are real-world examples of the Decorator pattern?**
-
-- **Java I/O streams:** `new BufferedReader(new FileReader("data.txt"))`.
-- **Node/TypeScript utilities:** `withRetry(fn)`, `withTimeout(fn)`, `withCache(fn)`, and logging/auditing wrappers (such as `LoggingFileStore` in LSP and `AuditedReportService` in OCP).
-- **Web & UI:** Express/Koa middleware pipelines and React Higher-Order Components (`withAuth(Component)`).
-
-> **Remember:** Decorator wraps an object behind the same interface to layer behaviour dynamically at runtime—giving you $N$ composable wrappers instead of $2^N$ subclasses, as long as the interface stays small and stacking order is clear.
+> **Remember** — Keep the interface, add a layer.
 
 ---
 
 ## 3. Factory Pattern
 
-### What it is and why it exists
+### Core idea
 
-A **Factory** moves the decision of which concrete class to create out of the client and into one dedicated place. The client asks for "a thing of kind X" and gets back an object through a common interface, without ever writing `new ConcreteClass()` itself.
+**A factory chooses and creates an object for a caller.** The caller needs to know what it wants and how to use the result. Construction details stay in one place.
 
-It exists because scattered `new` calls and `if/switch` chains on a type tie your code to concrete classes. Every new variant forces edits in every place that creates objects. With a factory, creation logic lives in one spot, and client code depends only on the interface (**Dependency Inversion**).
+**Analogy.** At a pizza counter you order a margherita. The kitchen chooses the ingredients and equipment. You receive a pizza.
 
-You'll hear three related names in interviews:
+### How it works
 
-- **Simple Factory:** one class or function with a `create(type)` method. Not an official GoF pattern, but the most common form.
-- **Factory Method:** a base class declares `createProduct()`, and subclasses decide which product to make.
-- **Abstract Factory:** creates families of related objects (e.g., a Dark theme's button, input, and modal) that must match.
+#### Trace [Factory.ts](./Factory.ts)
 
-### Real-world analogy
-
-Ordering at a restaurant. You say "one margherita" from the menu. The kitchen decides how it's made and which ingredients and oven to use. You get a pizza, and you never touch the dough.
-
-### Structure
+The **client** asks the **factory** for a product. All concrete products implement `Exporter`, so the client can call `export` without knowing which class was created.
 
 ```text
-Client ──asks──▶ Factory.create(kind) ──returns──▶ <<interface>> Product
-                        │                                 ▲
-                        │ knows how to build              │ implements
-                        ▼                        ┌────────┼────────┐
-              (map / switch of kinds)       ProductA  ProductB  ProductC
+registerDefaults(factory)                Client
+        │                                  │ create("csv")
+        ▼                                  ▼
+   Creator registry ◀────────────── ExporterFactory
+      ├─ csv  → CsvExporter          returns an Exporter
+      ├─ json → JsonExporter
+      └─ md   → MarkdownExporter
 ```
 
-- **Product:** the common interface.
-- **ConcreteProducts:** the variants.
-- **Factory:** picks and builds the right product.
-- **Client:** uses only `Product` and the factory.
+**Trace one request**
+
+```text
+create(" CSV ") → normalise to "csv" → call the creator
+                                      └─ new CsvExporter()
+```
+
+A registry of **creator functions** can build a fresh exporter on each request. The [OCP example](../SOLID/OpenClosedPrinciple.ts) registers **existing exporters** and reuses them. Pick based on the lifetime you need.
 
 ### TypeScript example
 
-**Bad: client builds concrete classes itself**
+**Before.** Each caller branches on the requested channel and creates its own notifier.
 
-```ts
-class EmailNotifier { send(msg: string) { console.log(`Email: ${msg}`); } }
-class SmsNotifier   { send(msg: string) { console.log(`SMS: ${msg}`); } }
-
-function notify(channel: string, msg: string) {
-  if (channel === "email") new EmailNotifier().send(msg);
-  else if (channel === "sms") new SmsNotifier().send(msg);
-  else throw new Error("Unknown channel");
-}
-// Every caller that creates notifiers repeats this switch. A new channel = edit all of them.
-```
-
-**Good: factory**
+**With a factory**
 
 ```ts
 interface Notifier {
@@ -381,39 +313,36 @@ class NotifierFactory {
 NotifierFactory.create("sms").send("Your OTP is 4821"); // SMS: Your OTP is 4821
 ```
 
-Callers only know `Notifier` and the factory. Adding push means one new class and one map entry (and `Record<Channel, ...>` makes the compiler force you to handle every channel).
+Adding push here means extending `Channel` and providing a matching creator. The compiler checks that every known channel has an entry.
 
-### When to use it, and when NOT to
+### Design choices
 
-**Use it when:**
+Use a factory when runtime input selects a product or construction requires several dependencies. Direct construction is fine for one simple, stable type.
 
-- The exact class depends on runtime input (config, env, request param, user choice).
-- Construction is non-trivial (many dependencies, setup steps) and you don't want callers repeating it.
-- You want to swap implementations in tests (e.g., a fake notifier).
-- You need families of matching objects (Abstract Factory).
+**Which factory is this?** The runnable file is a registry-based **Simple Factory**. The Gang of Four named **Factory Method** and **Abstract Factory** as separate creational patterns.
 
-**Don't use it when:**
+```text
+Simple Factory     create("csv") ───────────▶ CsvExporter
+Factory Method     ReportJob.run() ────────▶ this.createExporter()
+                                               └─ CsvJob chooses CSV
+Abstract Factory   DarkThemeFactory ────────▶ dark button + dark menu
+```
 
-- There's one concrete class and no real variation—a plain `new` is fine.
-- The factory just wraps a single constructor call and adds nothing.
-- The "type" switch would live in the factory and leak back into clients, meaning the abstraction isn't real.
+**Runtime input.** A TypeScript union only checks typed callers. For a value from a request, normalise the key and handle an unknown key explicitly. A `Map` or a registry built with `Object.create(null)` keeps inherited keys like `constructor` out of the lookup. Keep a duplicate registration from silently replacing an existing creator.
 
-### TypeScript, Node and React notes
+#### TypeScript, Node and React notes
 
-- **Lookup map beats `switch`.** `Record<Kind, () => Product>` is the idiomatic TS factory: type-safe and easy to extend. Use a mutable registry (`register(kind, creator)`) when plugins or new types need to be added without editing the factory.
-- **Plain function:** a factory can be a function (`createLogger(env)`). You don't need a class unless it holds state.
-- **Node & NestJS:** `axios.create(config)` and `express.Router()` are factories. NestJS custom providers use `useFactory` to build dependencies at startup.
-- **React:** a component map (`const icons: Record<Kind, React.ComponentType> = {...}`) rendered with `React.createElement` or JSX is a factory for UI elements.
+Use a function for simple creation. A `Record` works for a fixed union. A `Map` works for runtime plugins. A component registry can choose a React component by name. A provider factory can also assemble dependencies once at application startup.
 
 ### What I Got Wrong the First Time
 
-- **Casting errors instead of narrowing:** Writing `(error as Error).message` skipped runtime narrowing and didn't prove that unknown formats threw `UnknownFormatError` while duplicate registrations did not. Narrowing with `error instanceof Error` and checking `error instanceof UnknownFormatError` makes both explicit.
-- **Mutating an input array in place:** Calling `supported.sort()` inside `UnknownFormatError` sorted the passed-in array in place. Copying first (`[...supported].sort()`) avoids surprising callers.
-- **Not matching specified sample inputs:** Using different demo rows (`Mayur`/`Pooja`) than the spec's (`Asha`/`Ravi`) is harmless in a toy run, but sticking to requested sample inputs matters when specs define exact test vectors.
+- **Error types.** An unknown format and a duplicate registration are different errors. Test both and verify that a duplicate leaves the original creator intact.
+- **Side effects.** Copy the list of supported formats before sorting it for the error message.
+- **Output shape.** A comma in a CSV header and a pipe in Markdown can create extra columns. Escape headers and values consistently.
 
 ### Interview Questions & Answers
 
-**1. Simple Factory vs Factory Method vs Abstract Factory: how do they differ?**
+**1. Which factory do you mean?**
 
 | Variant | How it works | When to use |
 | --- | --- | --- |
@@ -421,46 +350,41 @@ Callers only know `Notifier` and the factory. Adding push means one new class an
 | **Factory Method** | A base class defines a creation method that subclasses override to decide which product to instantiate | Frameworks where a base workflow stays fixed and subclasses plug in the object it creates |
 | **Abstract Factory** | An interface defining multiple creation methods for a **family** of related products that must be used together | UI themes (`LightFactory` / `DarkFactory` creating matching button + input + modal) or DB driver families |
 
-**2. Factory vs Strategy: what's the difference, and how do they work together?**
+**2. Factory or Strategy?** A factory creates the exporter. The exporter supplies the algorithm that turns rows into a string.
 
-- **Factory** is *creational*: it decides **which** object to instantiate and hides construction details.
-- **Strategy** is *behavioural*: it swaps **how** an existing context object performs an action behind an interface.
+**3. How do you keep creation extensible?** Register creators outside `create()`. A new product changes registration while the lookup stays the same.
 
-They pair naturally in real applications: a factory resolves the right strategy from runtime input (e.g., `"csv"` or `"upi"`), and the context delegates work to that strategy without knowing its concrete class.
+**4. Why centralise construction?** If building an exporter starts requiring configuration, update its creator instead of every caller.
 
-**3. How do you keep a factory Open/Closed (OCP)?**
+**5. What does it cost?** More indirection and a choice about where to pass configuration. A creator can capture its own dependencies.
 
-Replace a hard-coded `if/switch` inside `create()` with a **registry** (`register(format, creator)`) backed by a map (`Object.create(null)` or `Map<string, Creator>`). Keep default registrations outside the factory (for example, in `registerDefaults(factory)` or a composition root) so new products are added by calling `register()` without editing the factory itself.
-
-Using `Object.create(null)` (or `Map`) also avoids prototype-pollution traps where keys like `"constructor"` or `"__proto__"` accidentally resolve on a plain `{}` object.
-
-**4. Why not just call `new ConcreteClass()` everywhere?**
-
-Calling `new` directly couples every caller to the concrete class, its constructor signature, and its dependencies. If construction changes or a new variant is introduced, every call site must be updated and retested. Centralising creation in a factory keeps callers coupled only to the interface, hides setup complexity, and makes swapping in test doubles straightforward.
-
-**5. What are the downsides of the Factory pattern?**
-
-- **Extra indirection:** Adds classes, interfaces, and wiring code—unnecessary overhead when there's only one concrete implementation with no foreseeable variation.
-- **Modification hotspot:** A static `switch`-based factory still has to be edited for every new product unless backed by a registry or compiler-checked `Record<UnionKey, Creator>`.
-- **Uniform constructor contract:** Callers using `create(kind)` share a generic creator signature; passing variant-specific configuration can become awkward unless each creator closes over its own config.
-
-> **Remember:** Centralise object creation behind a factory so clients depend only on the product interface—and use a registry (`register` + `create`) with `Object.create(null)` or `Map` to keep the factory itself Open/Closed.
+> **Remember** — A factory answers “Which object should I build?”
 
 ---
 
 ## 4. Observer Pattern
 
-### What it is and why it exists
+### Core idea
 
-**Observer** defines a one-to-many relationship: when one object (the **subject**) changes, every object that subscribed to it (the **observers**) is notified automatically. The subject only knows that observers implement a small interface—it doesn't know who they are or what they do.
+**Observer lets one object announce a change to many independent listeners.** The subject knows how to notify them. Each listener decides how to react.
 
-It exists to stop a subject from hard-coding calls to everything that cares about it. Without it, a class like `Order` ends up calling the email service, the SMS service, and analytics directly, and every new interested party means editing `Order`. With Observer, you add a new subscriber and the subject is untouched. It's **Open/Closed (OCP)** again, and **Dependency Inversion (DIP)** too, since the subject depends on an interface rather than concrete listeners.
+**Analogy.** A restaurant marks an order ready. The customer's app shows an alert and the rider's app updates the pickup list. The kitchen does not need to know what either app displays.
 
-### Real-world analogy
+### How it works
 
-A YouTube channel. Viewers subscribe or unsubscribe whenever they like. When the creator uploads, every current subscriber gets notified. The creator never knows who the subscribers are or what each does with the notification.
+#### Trace [Observer.ts](./Observer.ts)
 
-### Structure
+A stock ticker has two listeners for TCS. One watches for an upward crossing of 4,000. The other averages the last three updates, ignoring consecutive repeats.
+
+| Price | Alert | Moving average |
+| ---: | --- | ---: |
+| 3,950 | First price, no crossing | 3,950 |
+| 4,010 | Crossed 4,000 | 3,980 |
+| 4,020 | Already above | 3,993.33… |
+| 4,030 | Already above | 4,020 |
+| 4,030 | No event | 4,020 |
+
+#### Structure
 
 ```text
 ┌────────────────────┐   notifies   ┌──────────────────┐
@@ -473,32 +397,23 @@ A YouTube channel. Viewers subscribe or unsubscribe whenever they like. When the
                               ObserverA           ObserverB
 ```
 
-- **Subject:** holds the observer list and exposes `subscribe` / `unsubscribe`.
-- **Observer:** the interface with an `update(event)` method.
-- **ConcreteObservers:** react to the event in their own way.
+The **subject** is `StockTicker`. The **observers** are `PriceAlert` and `MovingAverage`. The **event** carries the symbol, current price and previous price. In the runnable code, `subscribe` returns a function that removes that subscription.
+
+```text
+Start of event 1       Snapshot [A, B]
+A unsubscribes itself  Live set [B]
+B subscribes C         Live set [B, C]
+Event 1 recipients     A, B
+Event 2 recipients     B, C
+```
+
+The snapshot fixes the recipients for one event. It also means a listener removed by someone else during that event can still receive it.
 
 ### TypeScript example
 
-**Bad: subject hard-codes its dependents**
+**Before.** Adding a new alert requires editing the order service. With subscriptions, the new listener registers itself.
 
-```ts
-class Order {
-  constructor(
-    private email: EmailService,
-    private sms: SmsService,
-    private analytics: Analytics
-  ) {}
-
-  markShipped(id: string) {
-    this.email.send(`Order ${id} shipped`);
-    this.sms.send(`Order ${id} shipped`);
-    this.analytics.track("shipped", id);
-    // New requirement (push notification)? Edit Order again.
-  }
-}
-```
-
-**Good: Observer**
+**With Observer**
 
 ```ts
 interface Observer<T> {
@@ -509,12 +424,21 @@ class Subject<T> {
   private observers = new Set<Observer<T>>();
 
   subscribe(observer: Observer<T>): () => void {
+    if (this.observers.has(observer)) return () => {};
     this.observers.add(observer);
-    return () => this.observers.delete(observer); // unsubscribe function
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      this.observers.delete(observer);
+    };
   }
 
   protected notify(event: T): void {
-    for (const o of [...this.observers]) o.update(event); // iterate a copy
+    for (const observer of [...this.observers]) {
+      try { observer.update(event); }
+      catch (error) { console.error(error); }
+    }
   }
 }
 
@@ -530,122 +454,94 @@ tracker.markShipped("A1"); // both react
 stop();                    // email observer leaves; the other keeps working
 ```
 
-### When to use it, and when NOT to
+### Design choices
 
-**Use it when:**
+Use it when listeners can come and go independently. Prefer explicit calls for a workflow that must run in order, such as charging before shipping.
 
-- A change in one object must trigger updates in others, and you don't know (or want to know) how many.
-- Listeners should be addable and removable at runtime.
-- You want to decouple a producer of events from the things reacting to them (UI updates, audit logs, alerts).
+| Question | Direct Observer | Brokered Pub/Sub |
+| --- | --- | --- |
+| Who knows the listeners? | The subject | The broker or event bus |
+| How is data routed? | Registered callbacks | Often a topic or channel |
+| Where can it run? | Usually in one process | In one process or across services |
+| What delivery guarantee applies? | Depends on the callback policy | Depends on the broker and configuration |
 
-**Don't use it when:**
+**Cost.** With n subscribers, copying the set and visiting each recipient takes O(n) time and O(n) temporary space before counting listener work. The sample recalculates a moving average over its window. A running sum and a circular buffer can make each update and average lookup O(1).
 
-- There is exactly one fixed dependent—a direct call is clearer.
-- Notification order matters or updates cascade (`A` triggers `B` triggers `C`)—it becomes very hard to trace and debug.
-- Observers are heavy and events are frequent—notify cost grows with every subscriber.
-- You can't guarantee cleanup—forgotten subscribers leak memory and keep reacting.
+**Lifecycle.** Cleanup should be *idempotent*, meaning repeated calls have the same effect as one. The callback returned for a duplicate subscription should leave the original subscription alone. If listeners can publish another event immediately, decide whether nested events should run at once or wait in a queue.
 
-### TypeScript, Node and React notes
+#### TypeScript, Node and React notes
 
-- **Node's `EventEmitter`** (`on`, `off`, `emit`) is Observer. Remove listeners you add, or you get leaks and `MaxListenersExceededWarning`.
-- **Generic events:** type your events with generics (`Subject<PriceEvent>`) so `update()` gets a real type instead of `any`.
-- **Return an unsubscribe closure** from `subscribe()`. It's easier to use correctly than a separate `unsubscribe(observer)` and works nicely with cleanup functions.
-- **React:** `useEffect` that subscribes must return a cleanup. `useSyncExternalStore` is the official hook for subscribing to an external store; Redux's `store.subscribe` and RxJS Observables use the same idea.
+Node's `EventEmitter` and React subscriptions use this idea. Unsubscribe when the listener's owner goes away. A synchronous `try/catch` handles synchronous throws. Async listeners need a separate policy for rejected promises. In React, an effect that subscribes can return the unsubscribe function as its cleanup.
 
 ### What I Got Wrong the First Time
 
-- **Stale unsubscribe removing a later re-subscription:** Calling the same unsubscribe twice was safe, but `u1 = subscribe(o); u1(); subscribe(o); u1();` removed the *new* subscription and dropped events. Adding a per-subscription `isSubscribed` flag (and returning a no-op for duplicate subscribes) prevents an old handle from ever touching a newer subscription.
-- **Global name clash in script mode:** Naming the demo variable `const alert` clashed with the DOM global `alert` (`TS2451`) before making the file a module with `export {}` and renaming it to `priceAlert`.
-- **Publicly mutable `alerts` field:** Marking `readonly alerts: string[]` prevents callers from reassigning the array reference (and a getter/copy would go even further if external pushes must be blocked).
+- **Stale unsubscribe.** Subscribe, unsubscribe, subscribe again, then call the first unsubscribe again. The new subscription must survive.
+- **Shared event.** A copy of the listener list protects iteration. A frozen event protects the data that later listeners receive.
+- **Duplicate events.** To verify an equal price sends no event, keep the observer subscribed during both calls.
+- **Read-only references.** `readonly alerts: string[]` still permits `alerts.push(...)`. Expose a copy if callers must never modify the alert list.
 
 ### Interview Questions & Answers
 
-**1. Observer vs Pub/Sub: what is the difference?**
+**1. Observer or Pub/Sub?** In Observer the subject holds references to listeners. In Pub/Sub an event bus or broker routes messages between publishers and subscribers.
 
-| Aspect | Observer | Pub/Sub |
-| --- | --- | --- |
-| **Coupling** | Subject holds direct references to observers | Broker / event bus sits in between; neither side knows the other |
-| **Scope** | In-process | Can be in-process or distributed across services (Kafka, SNS, Redis) |
-| **Delivery** | Usually synchronous | Often asynchronous, queued, or retryable |
-| **Filtering** | Subject broadcasts to all subscribers (or subscribers filter) | Broker typically routes by topic or channel |
+**2. Push or pull?** Push sends the data with the event. Pull sends a signal and lets the listener query what it needs.
 
-**2. Push vs Pull model in Observer: which should you choose?**
+**3. What is a lapsed listener?** A long-lived subject still references a listener that should have gone away. Return a cleanup function and call it on teardown.
 
-- **Push model:** The subject passes the event data directly to `update(event)`. Simpler and more decoupled because observers never hold a reference to the subject or poll it.
-- **Pull model:** The subject sends a minimal signal (or a reference to itself), and observers query only the fields they need. Useful when different observers need completely different slices of a large state object.
+**4. What if a listener throws or changes the list?** Iterate a snapshot and isolate each callback's failure. New subscriptions start with the next event.
 
-**3. What is the lapsed listener problem, and how do you prevent it?**
+**5. Observer or Mediator?** Observer broadcasts changes. Mediator coordinates how several participants interact.
 
-Because the subject holds strong references to subscribed observers, any observer that forgets to unsubscribe **cannot be garbage collected**—it leaks memory and keeps reacting to future events. Prevent it by returning an idempotent unsubscribe function from `subscribe()`, wiring cleanup in component/service teardown (`useEffect` cleanup, `onModuleDestroy`), or using `WeakRef` where appropriate.
-
-**4. What if an observer throws, subscribes, or unsubscribes during notification?**
-
-- **Mutating the list mid-loop:** Iterate over a **snapshot copy** (`[...this.observers]`) so a self-unsubscribing observer doesn't break iteration, and a newly subscribed observer doesn't receive the in-flight event.
-- **Failure isolation:** Wrap each `observer.update(event)` call in its own `try/catch` (and guard the optional `onError` handler too) so one failing observer never blocks the remaining observers or crashes the subject.
-- **Stale unsubscribe handles:** Guard each returned unsubscribe closure with a per-subscription `isSubscribed` boolean so calling an old handle later cannot accidentally remove a re-subscription.
-
-**5. Observer vs Mediator: how do they differ?**
-
-- **Observer** is **one-way, one-to-many** broadcasting: one subject emits events to independent observers that don't coordinate with one another.
-- **Mediator** centralises **many-to-many** communication: multiple peers send messages through a single coordinator that contains the interaction rules between them (e.g., a chat room or form controller).
-
-> **Remember:** Decouple event producers from listeners by iterating a snapshot copy with per-observer error isolation—and return an idempotent, per-subscription unsubscribe function to prevent lapsed listeners and stale unsubscribes.
+> **Remember** — One event, many independent reactions.
 
 ---
 
 ## 5. Command Pattern
 
-### What it is and why it exists
+### Core idea
 
-**Command** turns a request (`"insert this text here"`, `"charge this card"`) into a standalone object. That object carries everything needed to perform the action: what to do, which object to do it on (the **receiver**), and with what parameters. Because the request is now an object, you can store it, queue it, log it, pass it around, run it later, and—if it knows how to reverse itself—undo it.
+**Command packages a request as an object so you can run it later, queue it or undo it.**
 
-It exists to decouple the thing that triggers an action (a button, shortcut, scheduler) from the thing that performs it. The **invoker** just calls `execute()` and has no idea what happens inside. This is also the standard way to build undo/redo, macros, and job queues.
+**Analogy.** A restaurant ticket carries the dish and special instructions. The waiter submits it and the kitchen prepares it. The ticket can wait in a queue before anyone acts on it.
 
-### Real-world analogy
+### How it works
 
-A restaurant order slip. The customer tells the waiter (invoker), who writes a ticket (command) and hands it to the kitchen (receiver). The ticket can be queued, reordered, or cancelled, and the waiter never cooks. The customer never talks to the chef.
-
-### Structure
+#### Trace [Command.ts](./Command.ts)
 
 ```text
-Client ──creates──▶ ConcreteCommand(receiver, params)
-                           │ implements
-                           ▼
-  Invoker ──calls──▶ <<interface>> Command
-(history stack)         execute()
-                        undo()
-                           │
-       ConcreteCommand.execute() ──calls──▶ Receiver.action()
+Editor (invoker) → DeleteCommand (request) → TextDocument (receiver)
+                       └─ remembers what was removed for undo
 ```
 
-- **Command:** the interface (`execute`, usually `undo`).
-- **ConcreteCommand:** holds the receiver and parameters, and remembers what it needs to undo itself.
-- **Receiver:** the object that does the real work.
-- **Invoker:** triggers commands and often keeps the history.
+| Action | Text | Next undo | Next redo |
+| --- | --- | --- | --- |
+| Insert “Hello” | `Hello` | Insert “Hello” | None |
+| Append “ World” | `Hello World` | Append “ World” | None |
+| Delete first six characters | `World` | Delete | None |
+| Undo | `Hello World` | Append “ World” | Delete |
+| Append “!” | `Hello World!` | Append “!” | None |
+
+The last edit starts a new history branch. Replaying the old deletion would apply it to a different edit sequence.
+
+A **client** builds the command with its receiver and arguments. The **invoker** calls `execute()`. The **receiver** changes the document. Undo is optional in the general pattern. This editor requires it.
+
+```text
+History after executing A, B, C     Top is on the right
+                       Undo stack      Redo stack
+Start                  [A, B, C]       []
+Undo C                 [A, B]          [C]
+Undo B                 [A]             [C, B]
+Redo B                 [A, B]          [C]
+Execute D              [A, B, D]       []
+```
+
+Move a command between stacks only after the operation succeeds. If an action throws, keep the history in place.
 
 ### TypeScript example
 
-**Bad: undo built from a type switch**
+**Before.** A central `undo()` switches on every kind of edit. Each new edit makes that switch longer.
 
-```ts
-class Editor {
-  text = "";
-  private log: { type: "insert" | "delete"; pos: number; value: string }[] = [];
-
-  undo() {
-    const last = this.log.pop();
-    if (!last) return;
-    if (last.type === "insert") {
-      this.text = this.text.slice(0, last.pos) + this.text.slice(last.pos + last.value.length);
-    } else if (last.type === "delete") {
-      this.text = this.text.slice(0, last.pos) + last.value + this.text.slice(last.pos);
-    }
-    // Every new action type means editing undo().
-  }
-}
-```
-
-**Good: Command**
+**With Command**
 
 ```ts
 interface Command {
@@ -656,15 +552,27 @@ interface Command {
 class Doc { text = ""; }
 
 class AppendCommand implements Command {
-  constructor(private doc: Doc, private value: string) {}
+  private readonly doc: Doc;
+  private readonly value: string;
+
+  constructor(doc: Doc, value: string) {
+    this.doc = doc;
+    this.value = value;
+  }
+
   execute() { this.doc.text += this.value; }
-  undo() { this.doc.text = this.doc.text.slice(0, -this.value.length); }
+  undo() { this.doc.text = this.doc.text.slice(0, this.doc.text.length - this.value.length); }
 }
 
 class History {
   private done: Command[] = [];
   run(cmd: Command) { cmd.execute(); this.done.push(cmd); }
-  undo() { this.done.pop()?.undo(); }
+  undo() {
+    const last = this.done.at(-1);
+    if (!last) return;
+    last.undo();
+    this.done.pop();
+  }
 }
 
 const doc = new Doc();
@@ -675,95 +583,71 @@ history.undo();
 console.log(doc.text); // Hello
 ```
 
-New actions are new classes. The invoker never changes, and each command knows how to reverse itself.
+### Design choices
 
-### When to use it, and when NOT to
+Use it for undo, delayed actions, retries or grouping operations into a macro. A direct call is simpler for a one-off action. Some effects, such as sending a message, cannot be undone.
 
-**Use it when:**
+**Command vs Memento.** Deleting a sentence can store its position and removed text. Restoring a complex drawing may be easier with a snapshot. A long-running editor can combine small edits with occasional snapshots.
 
-- You need undo/redo, or a history of actions.
-- Actions must be queued, scheduled, retried, or logged (job queues, audit trails).
-- You want macros or transactions (several actions as one).
-- You want to decouple UI triggers (buttons, shortcuts, menu items) from the logic.
+**Macro rollback** reverses completed steps in the opposite order. An undo that also fails means the document may be only partly restored.
 
-**Don't use it when:**
+```text
+Execute   A ───▶ B ───▶ C fails
+Rollback  undo A ◀──── undo B
+```
 
-- The action is a simple call and you'll never need to queue, log, or undo it—a plain function is enough.
-- The action can't be reversed (like sending an email) and you need undo—you'd need a compensating action instead.
-- It would create dozens of tiny classes for trivial operations—in TypeScript, a closure is often enough.
+The third command must leave its own work consistent if it throws. The editor can only roll back the children that reported success. A remote effect like sending an email may need a follow-up correction. Retrying a queued command safely may require a request ID to prevent duplicate work.
 
-### TypeScript, Node and React notes
+#### TypeScript, Node and React notes
 
-- **Closures vs classes:** a command can be just a function (`() => void`) or an object with `execute`/`undo` closures. Use a class when it needs state for undo.
-- **Serializable commands:** plain data like `{ type: "insert", pos, text }` can be persisted, sent over a network, or replayed. Closures can't.
-- **Node:** job queues (BullMQ, SQS messages) are serialized commands run later by a worker. Database migrations with `up`/`down` are commands too.
-- **React:** Redux actions are command-like—data describing "what to do" that a reducer executes. Undo/redo is typically `past`/`present`/`future` stacks in a `useReducer`. A shortcut map `Record<string, Command>` decouples keys from actions.
+A closure works for a local command. For a persisted job, store plain data and resolve a handler when the job runs. A React reducer can also keep past, present and future snapshots.
 
 ### What I Got Wrong the First Time
 
-- **Empty `catch {}` hiding rollback failures:** During `MacroCommand.execute()`, silently swallowing errors thrown by a child's `undo()` left the document partially modified while only reporting the original error. Collecting rollback failures and throwing `MacroRollbackError(original, rollbackErrors)` when any undo fails (while still rethrowing the original error untouched on a clean rollback) makes partial rollbacks explicit.
-- **Unused `document` field in `Editor`:** Storing `private document: TextDocument` when `Editor` never reads it was dead state; renaming the parameter to `_document` keeps the constructor signature while satisfying `noUnusedParameters`.
-- **Casting errors instead of narrowing:** Replacing `(error as Error).message` with `error instanceof Error` narrowing ensures runtime safety.
+- **Reusing a delete.** Deleting twice at position zero in `abcd` removes `a`, then `b`. Undo must restore `b`, then `a`. Each execution needs its own saved text.
+- **Mutable macros.** Copy the list of commands so changing the caller's array cannot change what undo will reverse.
+- **Rollback errors.** A clean rollback rethrows the original error. If undo also fails, `MacroRollbackError` carries both the original failure and the rollback errors. Narrow a caught value with `instanceof` before reading error-specific fields.
 
 ### Interview Questions & Answers
 
-**1. Command vs Strategy: how do they differ?**
+**1. Command or Strategy?** Command represents a particular request, such as deleting three letters. Strategy supplies a way to do a job, such as choosing a sorting algorithm.
 
-- **Strategy** encapsulates *how* to perform one operation (an interchangeable algorithm, such as shipping pricing or sorting). You pick a strategy and run it immediately.
-- **Command** encapsulates *what* action to perform as an object (receiver + arguments + optional inverse) so it can be decoupled from the trigger, queued, logged, retried, composed into macros, or undone/redone later.
+**2. How do the two stacks work?** On a successful edit, push onto undo and clear redo. On undo or redo, run the operation first and move the entry only after it succeeds.
 
-**2. How do you implement undo/redo with Command?**
+**3. Command or Memento?** A reversible command stores what it needs to undo an edit. A memento stores a snapshot. Snapshots simplify complicated reversals but can use more memory.
 
-Use **two stacks** (`undoStack` and `redoStack`):
+**4. How does a macro handle failure?** Run children in order. If the third fails, undo the second and then the first. Each child must leave its own work consistent if it throws.
 
-- **Execute a new command:** call `cmd.execute()`. Only if it succeeds, push it onto `undoStack` and **clear** `redoStack` (because a new branch of edits invalidates the old future).
-- **Undo:** pop the top command from `undoStack`, call `cmd.undo()`, and push it onto `redoStack`.
-- **Redo:** pop the top command from `redoStack`, call `cmd.execute()` again (so commands must be safely re-executable after `undo()`), and push it back onto `undoStack`.
+**5. Where would you use it?** Keyboard shortcuts, a print queue, editor history or a batch of changes that a user can undo together.
 
-Each command stores whatever state it needs to reverse itself (for example, `DeleteCommand` remembers the exact substring it removed).
-
-**3. Command vs Memento for undo: when would you pick each?**
-
-| Aspect | Command | Memento |
-| --- | --- | --- |
-| **What is stored** | The inverse operation (delta) | A snapshot of the object's state |
-| **Memory cost** | Usually small (only what changed) | Can be large if the whole state is copied on every edit |
-| **Complexity** | Harder for complex actions that are tricky to invert | Simple to restore accurately |
-
-In real editors, the two are often **combined**: use commands for lightweight incremental edits and periodic mementos/checkpoints to bound replay cost.
-
-**4. How do you build a macro or transaction with Command?**
-
-Create a **composite command** (e.g., `MacroCommand`) that holds `Command[]` and implements `Command` itself:
-
-- **`execute()`:** runs children in order (`0..n-1`). If child `i` throws, roll back the children already executed in **reverse order** (`i-1..0` calling `undo()`), then rethrow the original error so the invoker never records a failed macro.
-- **`undo()`:** undoes all children in reverse order (`n-1..0`).
-
-**5. Where does Command show up in real systems?**
-
-- GUI menu items, toolbar buttons, and keyboard shortcuts (`Record<string, Command>`).
-- Undo/redo histories in text editors, design tools, and Redux (`past`/`present`/`future`).
-- Job queues and event-driven workers (BullMQ, SQS, background tasks).
-- Database migrations (`up()` / `down()`).
-- CQRS write commands, audit logs, and database transaction/WAL logs.
-
-> **Remember:** Package requests as objects with `execute()` and `undo()` to decouple invokers from receivers—pair two stacks (`undo`/`redo`) with rollback-safe macros to handle failures cleanly.
+> **Remember** — Turn a request into something you can keep.
 
 ---
 
 ## 6. State Pattern
 
-### What it is and why it exists
+### Core idea
 
-**State** lets an object change its behaviour when its internal state changes. The object that clients use (the **context**) delegates each action to its current state. Each state decides how to handle the action and whether to move to another state.
+**State lets the same action behave differently as an object's lifecycle changes.** The object forwards each action to its current state, which can choose the next state.
 
-When several methods repeat the same status checks, adding a state means revisiting every method. It's easy to miss a branch and allow an invalid transition. With State, you can read the rules for one state together. For example, cancelling a created order and cancelling a paid order both end in `Cancelled`, but only the paid order needs a refund.
+**Analogy.** Think of a turnstile. Push before paying and the gate blocks you. Insert a coin and the same push lets you pass. Passing through locks it again.
 
-### Real-world analogy
+### How it works
 
-Think of the side button on a phone. Press it while the screen is asleep and the lock screen appears. Press it while the phone is unlocked and the screen locks. The same button triggers different behaviour depending on the phone's current state.
+#### Trace [State.ts](./State.ts)
 
-### Structure
+```text
+Created ──pay──▶ Paid ──ship──▶ Shipped ──deliver──▶ Delivered
+   │              │                │
+ cancel         cancel        3 failed deliveries
+   ▼              ▼                ▼
+Cancelled      Cancelled        Returned
+(no refund)    (full refund)    (full refund)
+```
+
+**Try the same call on three different orders.** `cancel()` on a new order simply cancels it. On a paid order it also refunds the payment. After delivery it throws and leaves the order unchanged.
+
+#### Structure
 
 ```text
 ┌──────────────┐   delegates to   ┌──────────────────┐
@@ -780,9 +664,21 @@ Think of the side button on a phone. Press it while the screen is asleep and the
 - The **state interface** lists the actions that the context can delegate.
 - Each **concrete state** defines what those actions do and which state comes next.
 
+A **state** describes the current situation. An **event** is a request such as `ship`. A **guard** checks a condition such as a nonblank tracking ID. A **transition** changes the state, and an **effect** performs associated work such as recording a refund.
+
+```text
+Paid + ship(trackingId)
+  ├─ Blank ID       → error, stay Paid
+  └─ Valid ID       → Shipped
+                         ├─ First or second failure → stay Shipped
+                         └─ Third failure → refund and enter Returned
+```
+
+Delivered, Returned and Cancelled are **terminal states** in this exercise. They accept no further lifecycle actions.
+
 ### TypeScript example
 
-**Bad: status checks everywhere**
+**Before.** Every method checks the status.
 
 ```ts
 class Turnstile {
@@ -808,7 +704,7 @@ class Turnstile {
 }
 ```
 
-**Good: State**
+**With State**
 
 ```ts
 interface TurnstileState {
@@ -849,54 +745,38 @@ console.log(gate.push()); // Walk through
 console.log(gate.push()); // Blocked
 ```
 
-The turnstile forwards every push to its current state. Only an unlocked turnstile lets someone through, and that push locks it again.
+The short version exposes `setState()` so the transition is easy to see. A caller could also use it to unlock the gate without paying. The order exercise keeps the transition operation inside the order.
 
-### When to use it, and when NOT to
+### Design choices
 
-**Use it when:**
+Choose State when several actions branch on the same status and each status has meaningful behaviour. Use a transition table if you only need to check which moves are legal. For a few fixed cases, try a discriminated union and an exhaustive switch.
 
-- Several methods branch on the same status.
-- A workflow has clear transition rules, such as order fulfilment or document approval.
-- You expect to add states with distinct behaviour.
+**Who controls the next state?** Letting a state create its successor keeps the rule nearby but couples those classes. Centralising transitions makes the whole graph visible, at the cost of a larger context. A transition table works well when there are many edges and little behaviour.
 
-**Don't use it when:**
+**State vs Strategy.** A shipping strategy changes the price of an order. The order's lifecycle decides whether shipping is legal. They can vary independently.
 
-- Two or three states have trivial behaviour that fits in a simple conditional.
-- You only need to check which transitions are legal. A table such as `Record<Status, Status[]>` can be enough.
-- A single switch makes the flow easier to follow than several classes would.
+**Persistence.** Store enough information to resume the rules. Loading only `Shipped` loses the failed-attempt count. An order with two failed attempts needs a refund on the next failure, so retain the count and the amount paid.
 
-### TypeScript, Node and React notes
+#### TypeScript, Node and React notes
 
-- **TypeScript** lets you model smaller workflows with a discriminated union and an exhaustive switch. A `never` check catches missing cases when you add a state.
-- **Persistence** usually involves storing a status string and using a small factory to rebuild the corresponding state object when loading an order.
-- **Node** applications can handle concurrent requests by making the database update conditional on the previous status. Check the affected row count before treating a transition as successful.
-- **React** components can use a single status in `useReducer` to avoid impossible combinations of flags like `isLoading` and `isError`. XState is an option for larger state machines.
+With concurrent requests, update only if the stored status still matches the expected old value. In React, one status in a reducer can prevent contradictory flags.
 
 ### What I Got Wrong the First Time
 
-- **Public state changes.** The short turnstile example lets any caller run `gate.setState(new Unlocked())` and bypass payment. In [State.ts](./State.ts), `Order` passes a private `OrderContext` to its states so callers only have access to actions such as `pay()` and `ship()`.
-- **Validation order.** Checking a tracking ID before delegating would give the wrong error for an unpaid order. Only `Paid.ship()` validates the ID. In `Created`, the inherited method rejects the transition immediately.
+- **Public transitions.** The order exposes actions such as `pay()` and `ship()`. Its `private` context keeps transitions out of the public TypeScript API. See [encapsulation](../OOPS/NOTES.md#2-encapsulation) for the difference between compile-time and runtime privacy.
+- **Validation order.** Shipping an unpaid order with a blank tracking ID should fail because the order is unpaid. Only `Paid.ship()` needs to validate a tracking ID.
+- **Retries.** The first two failures leave the order shipped. History records state changes, so only the third failure adds a new entry.
 
 ### Interview Questions & Answers
 
-**1. How does State differ from Strategy?**
+**1. State or Strategy?** Strategy lets a caller choose an algorithm. State lets an action change how the object responds next time.
 
-Both delegate to an object behind an interface. With **Strategy**, the client typically chooses an algorithm. With **State**, an action can change which implementation handles the next call. Inserting a coin changes what the next push does.
+**2. Who owns transitions?** States can choose successors, or the context can centralise them. A table is useful when seeing every legal transition together matters most.
 
-**2. Who should own transitions?**
+**3. Can states be shared?** Yes, when they carry no per-order data. Keep each order's failed-delivery count separate.
 
-Concrete states can choose their successors, keeping related behaviour together. The context can centralise transitions if you need to see the whole flow in one place. A transition table works well when the rules are mostly data.
+**4. How does State support OCP?** A new state gets a class. Update the incoming transitions and the status union. A new action has a wider impact because each state must handle it or inherit a default.
 
-**3. Can several contexts share a state object?**
+**5. Where does it fit?** Order fulfilment, document approvals, media players and vending machines.
 
-Yes, if the state holds no per-object data. Keep counters and timestamps on the context or create a separate state instance for each context. Two orders should never share a failed-delivery count.
-
-**4. How does State support the Open/Closed Principle?**
-
-A new state gets its own class. Update the transitions that lead to it and, in this example, the `Status` union. Adding a new action has a wider impact because every state must handle it or inherit a default.
-
-**5. Where does State show up in real systems?**
-
-Order and payment lifecycles, TCP connections, document approvals, vending machines and media players all have actions whose effects depend on the current state.
-
-> **Remember:** The context delegates each action to its current state. That state decides what happens now and which state handles the next action.
+> **Remember** — Same action, different outcome depending on what happened earlier.

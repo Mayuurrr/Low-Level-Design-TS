@@ -33,6 +33,10 @@
  *
  * SUBMIT: code, demo output, 1-2 lines on design choices (abstract vs concrete Employee,
  * AND name one kind of worker you would NOT model as a subclass of Employee, with the reason).
+ *
+ * FOLLOW-UP IMPLEMENTED BELOW
+ * Instead of requiring each subclass to call super.calculateMonthlyPay(), Employee
+ * owns the pay calculation and delegates only the extra pay to a protected hook.
  */
 
 // --- Implementation ---

@@ -27,6 +27,43 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 
 ---
 
+## Interview warm-up
+
+**Design a food order in five minutes.** A customer pays ₹500. They can cancel before shipping. A paid cancellation refunds the full amount. The restaurant and customer both need updates. Tomorrow the app will offer express delivery.
+
+Before opening the answers, sketch the objects, name the rule each owns and write three tests.
+
+<details>
+<summary>1. Which object protects the refund rule?</summary>
+
+The order owns cancellation. Call `order.cancel()` and let the order decide whether a refund is due. Keep its payment amount and status private. The caller needs a small [abstraction](./OOPS/NOTES.md#1-abstraction), and the order uses [encapsulation](./OOPS/NOTES.md#2-encapsulation) to prevent a second refund.
+
+</details>
+
+<details>
+<summary>2. Which parts should vary independently?</summary>
+
+Delivery pricing can be a [Strategy](./design-patterns/NOTES.md#1-strategy-pattern). Order status changes what cancellation does, which suggests [State](./design-patterns/NOTES.md#6-state-pattern). A small transition table is enough if the rules stay simple. Independent listeners can use [Observer](./design-patterns/NOTES.md#4-observer-pattern) to react after a successful change.
+
+</details>
+
+<details>
+<summary>3. How would you test the design?</summary>
+
+| Given | When | Expect |
+| --- | --- | --- |
+| A new order | Cancel | Cancelled with no refund |
+| A paid order | Cancel twice | One ₹500 refund, second cancellation rejected |
+| A shipped order | Cancel | Rejected, unchanged history, no refund |
+
+Use a fake refund service to count calls. Let the order workflow define the refund operation it needs, then inject the fake. That is [dependency inversion](./SOLID/NOTES.md#5-dependency-inversion-principle-dip) in the design and dependency injection in the setup.
+
+</details>
+
+**Machine-coding follow-up.** Implement cancellation first. Then add express pricing and show which tests passed without changes. Compare your solution with [State.ts](./design-patterns/State.ts) and [Strategy.ts](./design-patterns/Strategy.ts).
+
+---
+
 ## Repository Structure
 
 ```text
@@ -104,6 +141,7 @@ Clone the repository:
 ```bash
 git clone https://github.com/Mayuurrr/Low-Level-Design-TS.git
 cd Low-Level-Design-TS
+npm install
 ```
 
 Each `.ts` file is self-contained, uses `erasableSyntaxOnly`-compatible TypeScript (no runtime-only syntax like parameter properties or enums), and has no external runtime dependencies.

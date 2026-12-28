@@ -64,25 +64,17 @@ class CsvExporter implements Exporter {
     if (!firstRow) return "";
 
     const keys = Object.keys(firstRow);
-    const result = [keys.join(",")];
+    if (keys.length === 0) return "";
 
-    for (const row of rows) {
-      const values: string[] = [];
+    const escape = (cell: string | number): string => {
+      const value = String(cell);
+      return /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+    };
 
-      for (const key of keys) {
-        let value = String(row[key] ?? "");
-
-        if (/[",\r\n]/.test(value)) {
-          value = `"${value.replace(/"/g, '""')}"`;
-        }
-
-        values.push(value);
-      }
-
-      result.push(values.join(","));
-    }
-
-    return result.join("\n");
+    return [
+      keys.map(escape).join(","),
+      ...rows.map(row => keys.map(key => escape(Object.hasOwn(row, key) ? row[key]! : "")).join(","))
+    ].join("\n");
   }
 }
 
@@ -93,17 +85,16 @@ class MarkdownExporter implements Exporter {
 
     const keys = Object.keys(firstRow);
 
-    const result = [
-      `| ${keys.join(" | ")} |`,
-      `| ${keys.map(() => "---").join(" | ")} |`
-    ];
+    if (keys.length === 0) return "";
 
-    for (const row of rows) {
-      const values = keys.map(key => row[key] ?? "");
-      result.push(`| ${values.join(" | ")} |`);
-    }
+    const escape = (cell: string | number): string =>
+      String(cell).replace(/\|/g, "\\|").replace(/\r\n?|\n/g, "<br>");
 
-    return result.join("\n");
+    return [
+      `| ${keys.map(escape).join(" | ")} |`,
+      `| ${keys.map(() => "---").join(" | ")} |`,
+      ...rows.map(row => `| ${keys.map(key => escape(Object.hasOwn(row, key) ? row[key]! : "")).join(" | ")} |`)
+    ].join("\n");
   }
 }
 
@@ -236,7 +227,7 @@ function main(): void {
     "CSV should escape quotes/newlines, keep 0, and leave missing cells empty"
   );
   assert(
-    factory.create("md").export(edgeRows) === '| a | b |\n| --- | --- |\n| hi "x"\ny | 0 |\n| ok |  |',
+    factory.create("md").export(edgeRows) === '| a | b |\n| --- | --- |\n| hi "x"<br>y | 0 |\n| ok |  |',
     "Markdown should keep 0 and leave missing cells empty"
   );
 

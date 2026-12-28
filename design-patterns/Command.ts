@@ -129,7 +129,7 @@ class DeleteCommand implements Command {
   private document: TextDocument;
   private pos: number;
   private len: number;
-  private removedText: string = "";
+  private readonly deletions: string[] = [];
 
   constructor(document: TextDocument, pos: number, len: number) {
     this.document = document;
@@ -138,11 +138,15 @@ class DeleteCommand implements Command {
   }
 
   execute(): void {
-    this.removedText = this.document.remove(this.pos, this.len);
+    this.deletions.push(this.document.remove(this.pos, this.len));
   }
 
   undo(): void {
-    this.document.insert(this.pos, this.removedText);
+    const removedText = this.deletions.at(-1);
+    if (removedText === undefined) throw new Error("No deletion to undo");
+
+    this.document.insert(this.pos, removedText);
+    this.deletions.pop();
   }
 }
 
@@ -159,10 +163,10 @@ class MacroRollbackError extends Error {
 }
 
 class MacroCommand implements Command {
-  private commands: Command[];
+  private readonly commands: readonly Command[];
 
   constructor(commands: Command[]) {
-    this.commands = commands;
+    this.commands = [...commands];
   }
 
   execute(): void {

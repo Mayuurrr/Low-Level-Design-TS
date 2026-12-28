@@ -592,7 +592,12 @@ function contractTests(
     for (const [name, content] of expected) {
       assert(store.read(name) === content, `${name} was lost or changed by the extra write`);
     }
-    if (!failed) assert(store.read("extra.txt") === "extra", "The extra write succeeded but was not stored");
+    if (failed) {
+      assert(JSON.stringify(store.list()) === JSON.stringify([...expected.keys()]), "Failed write changed file list");
+      expectError(() => store.read("extra.txt"), error => error instanceof FileNotFoundError, "Failed write persisted");
+    } else {
+      assert(store.read("extra.txt") === "extra", "The extra write succeeded but was not stored");
+    }
   });
 
   return failures;

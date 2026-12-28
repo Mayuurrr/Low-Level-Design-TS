@@ -90,7 +90,7 @@ class CsvExporter implements Exporter {
 
     return [
       headers.map(h => this.escape(h)).join(","),
-      ...rows.map(r => headers.map(h => this.escape(r[h] ?? "")).join(","))
+      ...rows.map(r => headers.map(h => this.escape(Object.hasOwn(r, h) ? r[h]! : "")).join(","))
     ].join("\n");
   }
 
@@ -177,13 +177,13 @@ class MarkdownExporter implements Exporter {
     if (headers.length === 0) return "";
 
     const escape = (value: string | number): string =>
-      String(value).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+      String(value).replace(/\|/g, "\\|").replace(/\r\n?|\n/g, "<br>");
     const separator = headers.map(() => "---").join(" | ");
 
     return [
       `| ${headers.map(escape).join(" | ")} |`,
       `| ${separator} |`,
-      ...rows.map(r => `| ${headers.map(h => escape(r[h] ?? "")).join(" | ")} |`)
+      ...rows.map(r => `| ${headers.map(h => escape(Object.hasOwn(r, h) ? r[h]! : "")).join(" | ")} |`)
     ].join("\n");
   }
 }

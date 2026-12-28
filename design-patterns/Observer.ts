@@ -44,11 +44,11 @@
 
 // --- Implementation ---
 
-type PriceEvent = {
+type PriceEvent = Readonly<{
   symbol: string;
   price: number;
   previous: number | null;
-};
+}>;
 
 interface Observer<T> {
   update(event: T): void;
@@ -86,7 +86,7 @@ class StockTicker {
 
     this.prices.set(symbol, price);
 
-    const event: PriceEvent = { symbol, price, previous };
+    const event: PriceEvent = Object.freeze({ symbol, price, previous });
     const observers = [...this.observers];
 
     for (const observer of observers) {
@@ -216,11 +216,10 @@ function main(): void {
   console.log("Average after 4040:", average.average());
   assert(average.average() === 4030, "Other observers must still run when one throws");
   assert(capturedErrors[0] === "Observer update failed", "onError should receive the thrown error");
-  unsubscribeThrowing();
-
-  // Equal price notifies nobody
+  // Keep the throwing observer subscribed so a duplicate event is detectable.
   ticker.setPrice("TCS", 4040);
   assert(capturedErrors.length === 1, "Unchanged price must not notify observers");
+  unsubscribeThrowing();
 
   // Self-unsubscribing observer
   let selfCount = 0;

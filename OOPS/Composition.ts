@@ -48,7 +48,7 @@ const LEVEL_SEVERITY: Readonly<Record<Level, number>> = {
 };
 
 function assertValidLevel(level: Level): void {
-  if (!(level in LEVEL_SEVERITY)) {
+  if (!LEVELS.includes(level)) {
     throw new Error(`Invalid log level: ${String(level)}`);
   }
 }

@@ -75,11 +75,16 @@ function validatePercentage(percent: number): void {
   }
 }
 
-/** Rounds down (Math.floor) so discounts never exceed the stated percentage. */
+/** Floor once, after multiplying integer paise by the exact decimal rate. */
 function percentageDiscount(subtotalInPaise: number, percent: number): number {
   validateMoney(subtotalInPaise, "Subtotal");
   validatePercentage(percent);
-  return Math.floor((subtotalInPaise * percent) / 100);
+  // For 0.57%, use 57 / 10,000. Floating-point multiplication can lose a paisa.
+  const [mantissa, exponent = "0"] = percent.toString().split("e");
+  const [whole, fraction = ""] = mantissa!.split(".");
+  const numerator = BigInt(whole + fraction);
+  const denominator = 10n ** BigInt(2 + fraction.length - Number(exponent));
+  return Number((BigInt(subtotalInPaise) * numerator) / denominator);
 }
 
 function formatInrFromPaise(amountInPaise: number): string {
