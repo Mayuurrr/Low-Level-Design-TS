@@ -7,6 +7,7 @@
 3. [Factory Pattern](#3-factory-pattern) — [Factory.ts](./Factory.ts)
 4. [Observer Pattern](#4-observer-pattern) — [Observer.ts](./Observer.ts)
 5. [Command Pattern](#5-command-pattern) — [Command.ts](./Command.ts)
+6. [State Pattern](#6-state-pattern) — [State.ts](./State.ts)
 
 ---
 
@@ -747,3 +748,155 @@ Create a **composite command** (e.g., `MacroCommand`) that holds `Command[]` and
 - CQRS write commands, audit logs, and database transaction/WAL logs.
 
 > **Remember:** Package requests as objects with `execute()` and `undo()` to decouple invokers from receivers—pair two stacks (`undo`/`redo`) with rollback-safe macros to handle failures cleanly.
+
+---
+
+## 6. State Pattern
+
+### What it is and why it exists
+
+**State** lets an object change its behaviour when its internal state changes. The object that clients use (the **context**) delegates each action to its current state. Each state decides how to handle the action and whether to move to another state.
+
+When several methods repeat the same status checks, adding a state means revisiting every method. It's easy to miss a branch and allow an invalid transition. With State, you can read the rules for one state together. For example, cancelling a created order and cancelling a paid order both end in `Cancelled`, but only the paid order needs a refund.
+
+### Real-world analogy
+
+Think of the side button on a phone. Press it while the screen is asleep and the lock screen appears. Press it while the phone is unlocked and the screen locks. The same button triggers different behaviour depending on the phone's current state.
+
+### Structure
+
+```text
+┌──────────────┐   delegates to   ┌──────────────────┐
+│   Context    │─────────────────▶│ <<interface>>    │
+│ state: State │                  │      State       │
+│ action()     │◀─────────────────│ action(context)  │
+└──────────────┘  sets new state  └────────▲─────────┘
+                                           │ implements
+                               ┌───────────┼───────────┐
+                            StateOne    StateTwo    StateThree
+```
+
+- The **context** holds the current state and forwards calls to it.
+- The **state interface** lists the actions that the context can delegate.
+- Each **concrete state** defines what those actions do and which state comes next.
+
+### TypeScript example
+
+**Bad: status checks everywhere**
+
+```ts
+class Turnstile {
+  private status: "locked" | "unlocked" = "locked";
+
+  coin() {
+    if (this.status === "locked") {
+      this.status = "unlocked";
+      return "Unlocked";
+    }
+    return "Already unlocked, coin returned";
+  }
+
+  push() {
+    if (this.status === "unlocked") {
+      this.status = "locked";
+      return "Walk through";
+    }
+    return "Blocked";
+  }
+
+  // Adding "out of order" means revisiting both methods.
+}
+```
+
+**Good: State**
+
+```ts
+interface TurnstileState {
+  coin(t: Turnstile): string;
+  push(t: Turnstile): string;
+}
+
+class Locked implements TurnstileState {
+  coin(t: Turnstile) {
+    t.setState(new Unlocked());
+    return "Unlocked";
+  }
+
+  push() { return "Blocked"; }
+}
+
+class Unlocked implements TurnstileState {
+  coin() { return "Already unlocked, coin returned"; }
+
+  push(t: Turnstile) {
+    t.setState(new Locked());
+    return "Walk through";
+  }
+}
+
+class Turnstile {
+  private state: TurnstileState = new Locked();
+
+  setState(state: TurnstileState) { this.state = state; }
+  coin() { return this.state.coin(this); }
+  push() { return this.state.push(this); }
+}
+
+const gate = new Turnstile();
+console.log(gate.push()); // Blocked
+console.log(gate.coin()); // Unlocked
+console.log(gate.push()); // Walk through
+console.log(gate.push()); // Blocked
+```
+
+The turnstile forwards every push to its current state. Only an unlocked turnstile lets someone through, and that push locks it again.
+
+### When to use it, and when NOT to
+
+**Use it when:**
+
+- Several methods branch on the same status.
+- A workflow has clear transition rules, such as order fulfilment or document approval.
+- You expect to add states with distinct behaviour.
+
+**Don't use it when:**
+
+- Two or three states have trivial behaviour that fits in a simple conditional.
+- You only need to check which transitions are legal. A table such as `Record<Status, Status[]>` can be enough.
+- A single switch makes the flow easier to follow than several classes would.
+
+### TypeScript, Node and React notes
+
+- **TypeScript** lets you model smaller workflows with a discriminated union and an exhaustive switch. A `never` check catches missing cases when you add a state.
+- **Persistence** usually involves storing a status string and using a small factory to rebuild the corresponding state object when loading an order.
+- **Node** applications can handle concurrent requests by making the database update conditional on the previous status. Check the affected row count before treating a transition as successful.
+- **React** components can use a single status in `useReducer` to avoid impossible combinations of flags like `isLoading` and `isError`. XState is an option for larger state machines.
+
+### What I Got Wrong the First Time
+
+- **Public state changes.** The short turnstile example lets any caller run `gate.setState(new Unlocked())` and bypass payment. In [State.ts](./State.ts), `Order` passes a private `OrderContext` to its states so callers only have access to actions such as `pay()` and `ship()`.
+- **Validation order.** Checking a tracking ID before delegating would give the wrong error for an unpaid order. Only `Paid.ship()` validates the ID. In `Created`, the inherited method rejects the transition immediately.
+
+### Interview Questions & Answers
+
+**1. How does State differ from Strategy?**
+
+Both delegate to an object behind an interface. With **Strategy**, the client typically chooses an algorithm. With **State**, an action can change which implementation handles the next call. Inserting a coin changes what the next push does.
+
+**2. Who should own transitions?**
+
+Concrete states can choose their successors, keeping related behaviour together. The context can centralise transitions if you need to see the whole flow in one place. A transition table works well when the rules are mostly data.
+
+**3. Can several contexts share a state object?**
+
+Yes, if the state holds no per-object data. Keep counters and timestamps on the context or create a separate state instance for each context. Two orders should never share a failed-delivery count.
+
+**4. How does State support the Open/Closed Principle?**
+
+A new state gets its own class. Update the transitions that lead to it and, in this example, the `Status` union. Adding a new action has a wider impact because every state must handle it or inherit a default.
+
+**5. Where does State show up in real systems?**
+
+Order and payment lifecycles, TCP connections, document approvals, vending machines and media players all have actions whose effects depend on the current state.
+
+> **Remember:** The context delegates each action to its current state. That state decides what happens now and which state handles the next action.
