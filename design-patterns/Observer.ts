@@ -67,6 +67,7 @@ class StockTicker {
     if (this.observers.has(observer)) return () => {};
 
     this.observers.add(observer);
+    // An old unsubscribe must never remove a later subscription.
     let isSubscribed = true;
 
     return () => {
@@ -87,16 +88,17 @@ class StockTicker {
     this.prices.set(symbol, price);
 
     const event: PriceEvent = Object.freeze({ symbol, price, previous });
-    const observers = [...this.observers];
+    // Subscribers added during this update start with the next price.
+    const snapshot = [...this.observers];
 
-    for (const observer of observers) {
+    for (const observer of snapshot) {
       try {
         observer.update(event);
       } catch (error) {
         try {
           this.onError?.(error, observer);
         } catch {
-          // Ignore errors from the error handler
+          // Keep notifying listeners even if error reporting fails.
         }
       }
     }

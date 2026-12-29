@@ -142,9 +142,11 @@ async function notifyOrderShipped(
     message: `Hi ${user.name}, your order ${orderId} has been shipped!`
   };
 
-  // An adapter may throw before it returns a promise. Isolate that failure too.
+  // allSettled keeps input order, even when a later channel finishes first.
   const batch = [...channels];
-  const results = await Promise.allSettled(batch.map(async ch => ch.send(user, notification)));
+  const results = await Promise.allSettled(
+    batch.map(async channel => channel.send(user, notification))
+  );
   const succeeded: string[] = [];
   const failed: Array<{ channel: string; error: Error }> = [];
 

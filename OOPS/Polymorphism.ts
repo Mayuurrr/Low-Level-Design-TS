@@ -80,6 +80,7 @@ function percentageDiscount(subtotalInPaise: number, percent: number): number {
   validateMoney(subtotalInPaise, "Subtotal");
   validatePercentage(percent);
   // For 0.57%, use 57 / 10,000. Floating-point multiplication can lose a paisa.
+  // Small rates can be written as 1e-7, so include the exponent in the scale.
   const [mantissa, exponent = "0"] = percent.toString().split("e");
   const [whole, fraction = ""] = mantissa!.split(".");
   const numerator = BigInt(whole + fraction);
@@ -174,11 +175,11 @@ function applyBestDiscount(cart: Cart, rules: readonly DiscountRule[]): Discount
     validateMoney(calculated, `Discount from rule "${rule.label}"`);
     const discount = Math.min(cart.subtotalInPaise, calculated);
 
-    // Deterministic tie-break: break equal non-zero discounts alphabetically by label.
-    if (
-      discount > bestDiscount ||
-      (discount === bestDiscount && discount > 0 && rule.label.localeCompare(bestLabel) < 0)
-    ) {
+    if (discount === 0) continue;
+
+    // Break ties by label so the order of the rules doesn't matter.
+    const winsTie = discount === bestDiscount && rule.label.localeCompare(bestLabel) < 0;
+    if (discount > bestDiscount || winsTie) {
       bestDiscount = discount;
       bestLabel = rule.label;
     }

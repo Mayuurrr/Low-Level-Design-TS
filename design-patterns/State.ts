@@ -57,6 +57,7 @@ class Order {
     this.id = id;
   }
 
+  // Only the current state receives these operations. Order has no public setter.
   private readonly ctx: OrderContext = {
     transitionTo: (state: OrderState): void => {
       this.state = state;
@@ -132,6 +133,7 @@ class InvalidTransitionError extends Error {
   }
 }
 
+// Each state overrides only the actions it allows.
 abstract class BaseOrderState implements OrderState {
   abstract readonly name: Status;
 

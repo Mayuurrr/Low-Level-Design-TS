@@ -60,6 +60,14 @@
 
 type Row = Record<string, string | number>;
 
+// Follow the first row's column order and leave missing cells empty.
+function rowValues(row: Row, columns: string[]): (string | number)[] {
+  return columns.map(column => {
+    if (!Object.hasOwn(row, column)) return "";
+    return row[column] ?? "";
+  });
+}
+
 interface Exporter {
   export(rows: Row[]): string;
 }
@@ -82,15 +90,12 @@ class JsonExporter implements Exporter {
 
 class CsvExporter implements Exporter {
   export(rows: Row[]): string {
-    const firstRow = rows[0];
-    if (!firstRow) return "";
-
-    const headers = Object.keys(firstRow);
+    const headers = Object.keys(rows[0] ?? {});
     if (headers.length === 0) return "";
 
     return [
-      headers.map(h => this.escape(h)).join(","),
-      ...rows.map(r => headers.map(h => this.escape(Object.hasOwn(r, h) ? r[h]! : "")).join(","))
+      headers.map(this.escape).join(","),
+      ...rows.map(row => rowValues(row, headers).map(this.escape).join(","))
     ].join("\n");
   }
 
@@ -170,10 +175,7 @@ type AuditEntry = {
 
 class MarkdownExporter implements Exporter {
   export(rows: Row[]): string {
-    const firstRow = rows[0];
-    if (!firstRow) return "";
-
-    const headers = Object.keys(firstRow);
+    const headers = Object.keys(rows[0] ?? {});
     if (headers.length === 0) return "";
 
     const escape = (value: string | number): string =>
@@ -183,7 +185,7 @@ class MarkdownExporter implements Exporter {
     return [
       `| ${headers.map(escape).join(" | ")} |`,
       `| ${separator} |`,
-      ...rows.map(r => `| ${headers.map(h => escape(Object.hasOwn(r, h) ? r[h]! : "")).join(" | ")} |`)
+      ...rows.map(row => `| ${rowValues(row, headers).map(escape).join(" | ")} |`)
     ].join("\n");
   }
 }

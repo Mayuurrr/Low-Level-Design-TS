@@ -12,9 +12,9 @@ Imagine ordering dinner in an app. Follow the same order through five design dec
 | [Polymorphism](#4-polymorphism) | What varies behind the same call? | Each coupon calculates its saving differently. | [Polymorphism.ts](./Polymorphism.ts) |
 | [Composition vs Inheritance](#5-composition-vs-inheritance) | Which parts can I combine? | A receipt uses a formatter and a delivery channel. | [Composition.ts](./Composition.ts) |
 
-**How the ideas fit together.** Abstraction defines the operation. Encapsulation protects the rules behind it. Polymorphism lets several objects answer the same call. Inheritance and composition are two ways to build those objects.
+**Picture a checkout screen.** Calling `pay(500)` is abstraction. Protecting the balance is encapsulation. Letting either a card or a wallet handle `pay` is polymorphism. Checkout *has a* payment method (composition). A savings account *is a* bank account (inheritance).
 
-**Quick revision.** Read the core idea, trace the diagram and try answering the questions aloud. Use the design choices to explain when a simpler solution would work.
+A **caller** is the code asking for something. A **contract** tells it what it can ask for, what it will get back and what can go wrong.
 
 ---
 
@@ -22,11 +22,13 @@ Imagine ordering dinner in an app. Follow the same order through five design dec
 
 ### Core idea
 
-**Abstraction gives the caller a small set of operations and explains what each promises.** The implementation handles the details.
+**Abstraction lets you ask for a result without knowing all the steps.** A caller needs to know what an operation does and what it promises.
 
-**Analogy.** Think of a lift. You choose a floor. The controller decides how to drive the motor and when to open the doors. If the motor changes, the buttons can stay the same.
+**Analogy.** You press 5 in a lift. The controller runs the motor and opens the doors. Replacing the motor leaves the buttons unchanged.
 
 ### How it works
+
+**What changes when a shop adds SMS to email notifications?** The shop already knows which order shipped and who should hear about it. A new SMS channel handles phone numbers and message length. The shop can keep calling `send`.
 
 #### See it in [Abstraction.ts](./Abstraction.ts)
 
@@ -51,8 +53,10 @@ notifyOrderShipped → channel.send(user, notification)
 
 ### TypeScript example
 
-**Who knows about file rotation?** Compare these two callers.
+<details>
+<summary>Compare a logger that exposes file rotation with one that handles it internally</summary>
 
+**Who knows about file rotation?** Compare these two callers.
 
 ```ts
 // This caller must understand file rotation.
@@ -68,16 +72,16 @@ function recordStart(logger: Logger) {
 }
 ```
 
+</details>
+
 ### Design choices
 
-A **contract** tells the caller which inputs are valid, what success means and which failures to expect. For example, a notification service should say whether success means “accepted by the provider” or “delivered to the phone”.
+**What should the caller know?** For a notification, agree on the recipient, message and result. Be precise about success. A provider accepting an email and a customer receiving it are two different events.
 
-- Name the operation by intent, such as `send`. Put SMTP settings and other provider details in the implementation.
-- Keep the shared contract small enough for every implementation to honour. A channel-specific branch in the caller is a clue to look for a missing operation.
-- Start with a concrete function when it already hides the details well. An interface earns its place when it separates a real dependency or supports alternatives.
+- Keep provider settings inside the channel. A caller that needs to check the channel type before sending may be doing the channel's job.
+- A plain function can hide details too. Introduce an interface when you want to swap implementations or isolate an external dependency.
 
 #### Interface or abstract class?
-
 
 | Situation | Pick |
 | --- | --- |
@@ -86,11 +90,11 @@ A **contract** tells the caller which inputs are valid, what success means and w
 | Need a runtime token (e.g. NestJS DI) | `abstract class` (or an `interface` plus an injection `Symbol`) |
 | Mixed capabilities across unrelated classes | `interface` (multiple `implements` allowed) |
 
-TypeScript uses **structural typing**. An object with a compatible public shape can satisfy an interface without declaring `implements`. Writing `implements` puts the compiler check next to the class.
+**How TypeScript checks this.** An object that has the required methods can satisfy an interface, even without writing `implements`. This is **structural typing**. Writing `implements` helps catch mistakes at the class declaration.
 
-Interfaces disappear at runtime. A dependency injection container needs a runtime token such as a symbol or an abstract class. A class can implement many interfaces and extend one base class.
+**What exists at runtime?** An interface disappears when TypeScript runs as JavaScript. An abstract class remains. It can share a constructor, fields and methods. You cannot create it directly. Concrete subclasses must supply any missing abstract methods.
 
-An abstract class can have a constructor, shared state, implemented methods and abstract methods that concrete subclasses must provide. You cannot directly instantiate it. An interface describes a shape and supplies no implementation. Use a type alias for alternatives such as a union of success and failure results.
+A class can extend one class and implement several interfaces. A dependency injection container can use a class or a symbol to identify a dependency at runtime.
 
 ### What I Got Wrong the First Time
 
@@ -118,11 +122,13 @@ An abstract class can have a constructor, shared state, implemented methods and 
 
 ### Core idea
 
-**Encapsulation puts the data and the rules that protect it together.** An **invariant** is a rule that must hold before and after every public operation.
+**Encapsulation keeps data and the rules for changing it together.** A rule that must hold after every operation is called an **invariant**.
 
-**Analogy.** An ATM lets you withdraw money. The bank checks your funds and records the withdrawal. You never type in your new balance.
+**Analogy.** An ATM lets you withdraw money. You enter how much you want, and the bank decides whether the withdrawal is allowed.
 
 ### How it works
+
+**What if a payment fails halfway through?** Imagine a wallet with 100 paise. A payment of 30 should leave 70 and one debit for 30. If recording that debit fails, the balance and history must still agree.
 
 ```text
 Caller ── pay(30) ──▶ Wallet
@@ -142,7 +148,7 @@ Caller ◀── balance and a copy of the history
 | Try to pay 90 | 70 | Unchanged |
 | Try to top up 10 when the clock fails | 70 | Unchanged |
 
-In [Encapsulation.ts](./Encapsulation.ts), the balance must stay non-negative and equal credits minus debits. Prepare anything that can fail, including the timestamp, before changing the balance.
+[Encapsulation.ts](./Encapsulation.ts) prepares the timestamp before changing the balance. If the clock throws, the operation stops before any money moves. The two rules are **balance ≥ 0** and **balance = credits − debits**.
 
 #### Three ways to break the rule
 
@@ -153,6 +159,9 @@ In [Encapsulation.ts](./Encapsulation.ts), the balance must stay non-negative an
 | Getter returns the actual history | A caller deletes a transaction | Copy the array and its mutable entries |
 
 ### TypeScript example
+
+<details>
+<summary>See how an order prevents shipping before payment</summary>
 
 The same idea applies to an order. Give the caller actions that preserve the rules.
 
@@ -184,14 +193,17 @@ class Order {
 
 `ship()` checks that payment happened. The caller can ask the order to ship without reproducing that rule.
 
+</details>
+
 ### Design choices
 
 **Tell, Don't Ask.** Ask the wallet to pay. If each caller reads the balance, checks funds and writes a new balance, every caller has to get the same rule right. A getter is fine when the goal is simply to display the balance.
 
-**Protect both directions.** Copy mutable data you keep from a caller and mutable data you return. A fresh array still shares its elements. A copy of the wallet history takes O(n) time and space for n transactions. For a long history, offer a page of results.
+**Why copy the history?** A new array prevents a caller from removing a transaction from the wallet. It can still contain references to the original dates. Copy each mutable date too. The same rule applies to mutable objects you receive and keep.
+
+Copying n transactions takes O(n) time and space. For a long history, return one page at a time.
 
 #### TypeScript tools
-
 
 | Tool | What it does | Catch |
 | --- | --- | --- |
@@ -229,11 +241,13 @@ class Order {
 
 ### Core idea
 
-**Inheritance lets a subclass reuse and specialise a base class.** Use it when a caller can safely treat the child as the parent.
+**Inheritance lets a child class use and customise behaviour from a parent class.** The child should work anywhere the parent is expected.
 
-**Analogy.** Payroll can ask a manager and a developer for monthly pay. Both receive a base salary. The extra pay differs. A freelance vendor paid per invoice may need a separate contract.
+**Analogy.** A company has a common payslip for employees. Developers get an allowance and managers get a bonus, but both still receive the same kind of payslip.
 
 ### How it works
+
+**How does payroll calculate different salaries with one call?** Suppose both employees earn ₹50,000. A developer gets a ₹2,000 allowance. A manager gets ₹1,000 for each of three reports. Payroll calls `calculateMonthlyPay()` for both and gets ₹52,000 and ₹53,000.
 
 #### Trace [Inheritance.ts](./Inheritance.ts)
 
@@ -247,7 +261,6 @@ employee.describe()
 
 The base class owns validation and addition. Each subclass overrides one small **hook**, the step that varies. This is **Template Method**. Here `Employee` is concrete because a base-salary-only employee has a complete pay rule.
 
-
 ```text
                      Employee
                         ▲
@@ -260,8 +273,10 @@ The upward arrow means **inheritance**. The horizontal relationship is an **asso
 
 ### TypeScript example
 
-**Constructor order trap.** Predict the output before reading the comment.
+<details>
+<summary>Predict why a subclass prints undefined during construction</summary>
 
+**Constructor order trap.** Predict the output before reading the comment.
 
 ```ts
 class Report {
@@ -281,8 +296,6 @@ new SalesReport();
 
 The base constructor runs before the derived fields initialise. Call overridable behaviour after construction.
 
-
-
 ```text
 new SalesReport()
   ├─ Initialise base fields and run the Report constructor
@@ -291,12 +304,15 @@ new SalesReport()
   └─ Run the rest of the derived constructor
 ```
 
+</details>
+
 ### Design choices
 
-Inheritance gives you both **subtyping** (a child can stand in for the parent) and **code reuse**. Check the first claim with [LSP](../SOLID/NOTES.md#3-liskov-substitution-principle-lsp). If a behaviour changes independently, consider [composition](#5-composition-vs-inheritance). A promotion from developer to manager, for example, may be easier to model as a change of role.
+**Can the child keep the parent's promises?** A salaried developer fits the employee pay calculation. A freelancer who invoices per project may need a separate contract. This check is called [substitutability](../SOLID/NOTES.md#3-liskov-substitution-principle-lsp).
+
+**Can the role change?** A developer can become a manager. If changing jobs should preserve the same employee object, give it a replaceable pay rule using [composition](#5-composition-vs-inheritance).
 
 #### TypeScript mechanics
-
 
 - `extends` inherits implementation. `implements` checks a contract.
 - `super(...)` runs the parent constructor. Call it before using `this` in a derived constructor.
@@ -305,12 +321,10 @@ Inheritance gives you both **subtyping** (a child can stand in for the parent) a
 - `override` catches a renamed base method. TypeScript still lets a subclass override the public template method. A hook expresses the design, but cannot enforce a final method.
 - A class with private or protected members has extra compatibility rules. Matching its public shape alone may be insufficient.
 
-
-- A class can extend one base class. A parent can have several children (hierarchical inheritance), and a child can itself be extended (multilevel inheritance). Deep chains make it harder to follow an override.
+- Several children can share one parent (hierarchical inheritance). A child can also have a child (multilevel inheritance). Keep the chain short so readers can find the method that runs.
 - JavaScript looks up shared methods through the prototype chain. `instanceof` checks for a constructor's prototype in that chain. Implementing a TypeScript interface creates no runtime link.
 
 #### When inheritance goes wrong
-
 
 A stack promises access through its top. Extending `Array` gives callers `splice`, `sort` and `reverse`. A stack can [hold an array instead](#5-composition-vs-inheritance).
 
@@ -346,11 +360,13 @@ A second trap is the **fragile base class**. If your override depends on which m
 
 ### Core idea
 
-**Polymorphism lets a caller use the same operation on different objects.** Each object supplies its own behaviour.
+**Polymorphism means the same call can run different behaviour depending on the object.** The caller only needs the shared operation.
 
-**Analogy.** Think of a checkout counter. The cashier scans each coupon and asks how much it saves. The coupon knows the formula. The cashier compares the answers.
+**Analogy.** A cashier asks each coupon how much it saves. Each coupon knows its own formula. The cashier compares the answers.
 
 ### How it works
+
+**Which coupon wins on a ₹300 cart with five items?** Ten percent saves ₹30. A flat ₹50 coupon saves ₹50. The bulk rule gives nothing because it needs ten items. Checkout picks ₹50 and charges ₹250.
 
 ```text
 Checkout calls rule.calculateDiscountInPaise(cart)
@@ -377,6 +393,9 @@ Every rule implements `calculateDiscountInPaise(cart)`. Checkout validates the r
 
 ### TypeScript example
 
+<details>
+<summary>Compare a loop over discount rules with a switch over a fixed set of shapes</summary>
+
 **Dynamic dispatch.** The runtime object decides which method runs. This loop works with any rule that honours the contract.
 
 ```ts
@@ -394,12 +413,10 @@ for (const rule of rules) {
 
 #### Polymorphism or a union?
 
-
 | Likely change | Good fit | Why |
 | --- | --- | --- |
 | More coupon types, same calculation | Interface and implementations | Add a rule without touching checkout |
 | Fixed shapes, more operations like area and perimeter | Discriminated union and functions | Add a function without editing each shape |
-
 
 ```ts
 type Shape =
@@ -420,17 +437,20 @@ function area(shape: Shape): number {
 
 Add a triangle to `Shape`. The assignment to `never` now fails until you handle the new case.
 
+</details>
+
 ### Design choices
 
-Adding variants versus adding operations is known as the **expression problem**. Choose the direction you expect to change most often. A central switch can be a good fit for a closed set of cases. Repeating that switch across several operations makes a new variant easy to miss.
+**What will you add next?** If marketing keeps adding coupons, give each coupon its own calculation. If a drawing app has a fixed set of shapes but keeps adding operations like area and perimeter, a union and one function per operation can be simpler. This trade-off is called the **expression problem**.
 
 #### TypeScript terms
 
-
-- **Subtype polymorphism** uses the implementation on the actual object at runtime. This is the kind used by the coupon example.
-- **Parametric polymorphism** uses one generic implementation for many types, such as `first<T>(items: T[]): T | undefined`.
-- **Overloads** (a form of ad hoc polymorphism) give a function several call signatures. TypeScript emits one implementation, which handles the different inputs.
-- **Structural typing** explains why an object literal with the right members can serve as a discount rule.
+| Term | What it means | Example |
+| --- | --- | --- |
+| Subtype polymorphism | Each object supplies its own method | Two coupons answer `saving()` differently |
+| Parametric polymorphism | One generic function works with many types | `first<T>` can read the first user or the first price |
+| Overloading | Several call signatures describe one implementation | A search accepts an ID or a name |
+| Structural typing | An object qualifies by having the required members | A plain object with `saving()` can be a rule |
 
 **Watch the receiver.** Passing a method as a callback can lose its `this`. Pass `() => rule.calculateDiscountInPaise(cart)` when the method depends on its receiver.
 
@@ -464,11 +484,13 @@ Adding variants versus adding operations is known as the **expression problem**.
 
 ### Core idea
 
-**Composition builds behaviour by combining objects.** Each part handles one job, and the owner delegates to it.
+**Composition builds an object from smaller parts.** A logger *has a* formatter. Inheritance describes a different relationship. A developer *is an* employee.
 
-**Analogy.** Think of a camera with interchangeable lenses and memory cards. Changing the lens leaves the storage choice alone. A logger's format and destination are independent in the same way.
+**Analogy.** A camera has a lens and a memory card. You can change how you capture a photo without changing where you store it.
 
 ### How it works
+
+**What happens when the app needs JSON logs in a file?** Give the logger a JSON formatter and a file destination. The formatter decides what the line looks like. The destination decides where it goes. Both can be reused in other combinations.
 
 #### Build a logger in [Composition.ts](./Composition.ts)
 
@@ -483,8 +505,7 @@ log("INFO", "Ready")
 | Plain text | Print `[INFO] Ready` | Store `[INFO] Ready` |
 | JSON | Print a JSON line | Store a JSON line |
 
-Two formatters and two destinations give four combinations. Add a file destination and both formats can use it immediately. With a subclass for every combination, you would need two new subclasses.
-
+Two formats × two destinations give four combinations. Adding a file destination gives six. You write one new destination, and both existing formats work with it.
 
 ```text
 Logger
@@ -495,6 +516,9 @@ Logger
 **Delegation** means that the logger asks the formatter to make a line and the destination to write it. A different pairing changes behaviour without changing the logger.
 
 ### TypeScript example
+
+<details>
+<summary>See why a stack owns an array and why an inherited counter counts twice</summary>
 
 #### A stack that owns its array
 
@@ -531,6 +555,8 @@ console.log(c.count);  // 6, not 3: addAll counted once, then add() counted agai
 
 `addAll` counts three items and then calls the overridden `add` three times. A wrapper can count once per public call and delegate to an inner collection. The wrapper stays independent of how the inner collection implements `addAll`.
 
+</details>
+
 ### Design choices
 
 | Relationship | Example | What matters |
@@ -557,7 +583,7 @@ console.log(c.count);  // 6, not 3: addAll counted once, then add() counted agai
 
 **1. Why favour composition?** Each part can vary independently. You can pair any formatter with any destination. A hierarchy of `JsonFileLogger`, `JsonConsoleLogger` and similar combinations grows every time either choice expands.
 
-**2. How does composition avoid the fragile base class problem, and what does it cost?** The wrapper depends on a public contract. A change to how the inner collection calls its own methods no longer changes the wrapper’s count. The trade-off is extra wiring and forwarding methods.
+**2. How does composition avoid a fragile base class?** A wrapper counts the calls it receives. A change to how the inner collection implements `addAll()` leaves that count alone. The cost is writing methods that forward work to the collection.
 
 **3. How many classes for three independent features with three choices each?** A subclass per combination gives 3 × 3 × 3 = 27. Composition uses 3 + 3 + 3 = 9 behaviour classes and one owner.
 
@@ -565,6 +591,6 @@ console.log(c.count);  // 6, not 3: addAll counted once, then add() counted agai
 
 **5. How does this simplify tests?** Inject a fake destination that saves lines to an array. Verify what the logger wrote without intercepting the console.
 
-**6. Association, aggregation or composition?** In UML, association means objects are related. Aggregation describes a whole with independently existing parts. Strong composition means the whole owns its parts' lifetimes. The advice to “favour composition” uses the broader idea of building objects by delegation. An injected logger destination may have an independent lifetime.
+**6. How can I tell association, aggregation and composition apart?** Ask whether the objects simply interact, whether one groups the others, or whether one owns their lifetime. In everyday design discussions, “favour composition” also covers delegating to parts that live independently, such as a shared log destination.
 
 > **Remember** — An employee **is a** kind of worker. A logger **has a** formatter.

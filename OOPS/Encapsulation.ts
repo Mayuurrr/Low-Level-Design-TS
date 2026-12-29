@@ -57,7 +57,7 @@ class Wallet {
       this.transactionHistory.push({
         type: "CREDIT",
         amountInPaise: openingBalanceInPaise,
-        timestamp: new Date(this.now().getTime())
+        timestamp: new Date(this.now())
       });
     }
   }
@@ -73,7 +73,7 @@ class Wallet {
       throw new Error("Balance exceeds the safe integer limit");
     }
 
-    const timestamp = new Date(this.now().getTime());
+    const timestamp = new Date(this.now());
     this.balanceInPaise += amountInPaise;
     this.transactionHistory.push({ type: "CREDIT", amountInPaise, timestamp });
   }
@@ -85,15 +85,16 @@ class Wallet {
       throw new Error("Insufficient balance");
     }
 
-    const timestamp = new Date(this.now().getTime());
+    const timestamp = new Date(this.now());
     this.balanceInPaise -= amountInPaise;
     this.transactionHistory.push({ type: "DEBIT", amountInPaise, timestamp });
   }
 
   getTransactionHistory(): readonly Transaction[] {
+    // Dates are mutable, so copy each timestamp along with its transaction.
     return this.transactionHistory.map(transaction => ({
       ...transaction,
-      timestamp: new Date(transaction.timestamp.getTime())
+      timestamp: new Date(transaction.timestamp)
     }));
   }
 

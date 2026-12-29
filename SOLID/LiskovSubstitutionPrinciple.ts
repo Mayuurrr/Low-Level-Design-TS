@@ -384,7 +384,8 @@ class QuotaFileStore implements FileStore {
 
     const names = this.#store.list();
 
-    if (!names.includes(name) && names.length >= this.#maxFiles) {
+    // Replacing a file uses its existing slot, even at full capacity.
+    if (names.length >= this.#maxFiles && !names.includes(name)) {
       throw new StorageFullError();
     }
 

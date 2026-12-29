@@ -48,6 +48,14 @@
 
 type Row = Record<string, string | number>;
 
+// Follow the first row's column order and leave missing cells empty.
+function rowValues(row: Row, columns: string[]): (string | number)[] {
+  return columns.map(column => {
+    if (!Object.hasOwn(row, column)) return "";
+    return row[column] ?? "";
+  });
+}
+
 interface Exporter {
   export(rows: Row[]): string;
 }
@@ -60,10 +68,7 @@ class JsonExporter implements Exporter {
 
 class CsvExporter implements Exporter {
   export(rows: Row[]): string {
-    const firstRow = rows[0];
-    if (!firstRow) return "";
-
-    const keys = Object.keys(firstRow);
+    const keys = Object.keys(rows[0] ?? {});
     if (keys.length === 0) return "";
 
     const escape = (cell: string | number): string => {
@@ -73,18 +78,14 @@ class CsvExporter implements Exporter {
 
     return [
       keys.map(escape).join(","),
-      ...rows.map(row => keys.map(key => escape(Object.hasOwn(row, key) ? row[key]! : "")).join(","))
+      ...rows.map(row => rowValues(row, keys).map(escape).join(","))
     ].join("\n");
   }
 }
 
 class MarkdownExporter implements Exporter {
   export(rows: Row[]): string {
-    const firstRow = rows[0];
-    if (!firstRow) return "";
-
-    const keys = Object.keys(firstRow);
-
+    const keys = Object.keys(rows[0] ?? {});
     if (keys.length === 0) return "";
 
     const escape = (cell: string | number): string =>
@@ -93,7 +94,7 @@ class MarkdownExporter implements Exporter {
     return [
       `| ${keys.map(escape).join(" | ")} |`,
       `| ${keys.map(() => "---").join(" | ")} |`,
-      ...rows.map(row => `| ${keys.map(key => escape(Object.hasOwn(row, key) ? row[key]! : "")).join(" | ")} |`)
+      ...rows.map(row => `| ${rowValues(row, keys).map(escape).join(" | ")} |`)
     ].join("\n");
   }
 }

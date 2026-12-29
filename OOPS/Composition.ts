@@ -37,18 +37,17 @@
 
 // --- Implementation ---
 
-const LEVELS = ["DEBUG", "INFO", "WARN", "ERROR"] as const;
-type Level = typeof LEVELS[number];
-
-const LEVEL_SEVERITY: Readonly<Record<Level, number>> = {
+const LEVEL_SEVERITY = {
   DEBUG: 0,
   INFO: 1,
   WARN: 2,
   ERROR: 3
-};
+} as const;
+
+type Level = keyof typeof LEVEL_SEVERITY;
 
 function assertValidLevel(level: Level): void {
-  if (!LEVELS.includes(level)) {
+  if (typeof level !== "string" || !Object.hasOwn(LEVEL_SEVERITY, level)) {
     throw new Error(`Invalid log level: ${String(level)}`);
   }
 }
@@ -92,8 +91,8 @@ interface ErrorReporter {
 
 class RethrowingErrorReporter implements ErrorReporter {
   report(context: string, error: unknown): void {
-    const err = error instanceof Error ? error : new Error(String(error));
-    throw new Error(`${context}: ${err.message}`);
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${context}: ${message}`);
   }
 }
 

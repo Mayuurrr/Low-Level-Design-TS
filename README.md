@@ -22,7 +22,7 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | --- | --- | --- |
 | 1. [OOPS](./OOPS/NOTES.md) | Done (5 of 5) | Abstraction, Encapsulation, Inheritance, Polymorphism, Composition vs Inheritance |
 | 2. [SOLID](./SOLID/NOTES.md) | Done (5 of 5) | SRP, OCP, LSP, ISP, DIP |
-| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State |
+| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State, Builder |
 | 4. PROBLEMS | Planned | Classic machine-coding / LLD problems |
 
 ---
@@ -93,7 +93,8 @@ Low-Level-Design-TS/
 │   ├── Factory.ts
 │   ├── Observer.ts
 │   ├── Command.ts
-│   └── State.ts
+│   ├── State.ts
+│   └── Builder.ts
 └── PROBLEMS/                 # Upcoming
 ```
 
@@ -128,6 +129,7 @@ Low-Level-Design-TS/
 | 4 | [Observer](./design-patterns/NOTES.md#4-observer-pattern) | Decouple event producers from subscribers with safe snapshot notification and idempotent unsubscribe | [Observer.ts](./design-patterns/Observer.ts) |
 | 5 | [Command](./design-patterns/NOTES.md#5-command-pattern) | Package requests as objects with `execute()`/`undo()` for history, queues, and rollback-safe macros | [Command.ts](./design-patterns/Command.ts) |
 | 6 | [State](./design-patterns/NOTES.md#6-state-pattern) | Delegate actions to the current state so each state defines its own behaviour and transitions | [State.ts](./design-patterns/State.ts) |
+| 7 | [Builder](./design-patterns/NOTES.md#7-builder-pattern) | Assemble a query step by step and return an immutable snapshot with `build()` | [Builder.ts](./design-patterns/Builder.ts) |
 
 ### 4. PROBLEMS *(Planned)*
 - End-to-end machine-coding & LLD case studies.

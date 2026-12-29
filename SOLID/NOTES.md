@@ -12,9 +12,12 @@ Use one food order to remember all five principles. Each question points to a di
 | [Interface Segregation Principle (ISP)](#4-interface-segregation-principle-isp) | What does this caller need? | A tracking screen only needs to read delivery status. | [InterfaceSegregationPrinciple.ts](./InterfaceSegregationPrinciple.ts) |
 | [Dependency Inversion Principle (DIP)](#5-dependency-inversion-principle-dip) | Who defines the contract? | Checkout defines what charging means. An adapter calls the payment provider. | [DependencyInversionPrinciple.ts](./DependencyInversionPrinciple.ts) |
 
-**Which principle is involved?** Suppose a cache has to implement `save()` and always throws. ISP explains why the role is too wide. LSP explains why the cache breaks the writer's promise. One design can have both problems.
+**Two questions about a read-only cache**
 
-**Quick revision.** Read the core idea, trace the diagram and try answering the questions aloud. Use the design choices to explain when a simpler solution would work.
+- Why does a cache have to provide `save()` at all? An interface that forces it to offer writes is too broad (**ISP**).
+- What happens when a caller tries to save? If the contract promises success and the cache always throws, the cache breaks that promise (**LSP**).
+
+For a quick review, start with the question in each section. Try to name the smallest change that would fix the problem.
 
 ---
 
@@ -22,11 +25,13 @@ Use one food order to remember all five principles. Each question points to a di
 
 ### Core idea
 
-**SRP gives a class one reason to change.** Group things that change for the same reason. A responsibility is a business concern. One concern can require several methods.
+**SRP means a class should have one reason to change.** Keep decisions together when they change for the same business reason.
 
-**Analogy.** In a restaurant, the chef cooks, the cashier bills and the waiter coordinates the order. Changing a recipe should leave the billing rules alone.
+**Analogy.** In a restaurant the chef owns the recipe, the cashier owns the bill and the waiter coordinates the order. Changing the recipe leaves the billing rules alone.
 
 ### How it works
+
+**Marketing wants to change the welcome email. Which file or class should you edit?** Only the email template. If you also need to touch password validation or database storage, those jobs are too closely tied together.
 
 #### Follow a registration
 
@@ -55,6 +60,9 @@ RegistrationService
 
 ### TypeScript example
 
+<details>
+<summary>Compare actual hours with paid hours when overtime rates change</summary>
+
 One class can have many small methods and still mix unrelated policies. Look at who asks for each change.
 
 ```text
@@ -82,21 +90,30 @@ const shift = { regular: 8, overtime: 2 };
 console.log(paidHours(shift), workedHours(shift)); // 11, 10
 ```
 
+</details>
+
 ### Design choices
 
 #### Spot a violation
 
-Imagine `Employee` does payroll, attendance reporting and database storage. Finance changes how overtime is paid. If that change accidentally alters an operations report, two separate policies share code that should vary independently.
+An employee works eight regular hours and two overtime hours. Finance changes the overtime rate. What should change on the attendance report?
 
-Ask who requested each change and why. A long class can be cohesive. Two short methods can still serve unrelated policies.
+| Overtime rate | Paid hours | Hours worked |
+| --- | --- | --- |
+| 1.5× | 8 + 2 × 1.5 = 11 | 10 |
+| 2× | 8 + 2 × 2 = 12 | 10 |
 
-An **actor** is a person or group responsible for a policy. The “and” test is a clue. If you describe a class as “calculates salaries **and** writes SQL,” ask whether those policies change together.
+Only payroll changes. That is a reason to keep the two calculations separate.
 
-- **Too much in one place.** Changing the database makes you retest payroll. Even a small calculation needs a database fake.
-- **Too many pieces.** One wording change requires edits in several files. This is often called *shotgun surgery*. Keep related decisions together.
-- **Coordination is a responsibility.** A service can call several collaborators while each collaborator owns a separate rule.
+An **actor** is the group that owns a rule, such as Finance or Operations. Ask “Who would request this change?” and “What else could it accidentally break?”
 
-The same idea applies to a React component. Keep rendering together with presentation logic and move independently changing data access into a separate function or hook.
+| Warning sign | What to try |
+| --- | --- |
+| A payroll calculation needs a database connection | Separate the calculation from storage |
+| A wording change requires edits in several files | Keep related wording together. Scattered edits are called *shotgun surgery*. |
+| A service only decides which step runs next | Keep that coordination together. It is a responsibility of its own. |
+
+In React, a component might render a list while a separate hook fetches the data. Split them when changes to the data source and the layout happen independently.
 
 ### What I Got Wrong the First Time
 
@@ -127,15 +144,17 @@ The same idea applies to a React component. Keep rendering together with present
 
 ### Core idea
 
-**Open for extension, closed for modification.** Add a new variation while keeping the code that uses it stable. Pick the part that is likely to grow.
+**OCP means open for extension and closed for modification.** You should be able to add a new variation while keeping the code that uses it stable.
 
-**Analogy.** Think of a power socket. A new appliance needs a compatible plug. The electrician can leave the wall wiring alone.
+**Analogy.** A new appliance comes with a plug that fits the existing socket. The electrician can leave the wall wiring alone.
 
 ### How it works
 
+**How do you add Markdown to a CSV and JSON exporter?** Write an exporter that handles Markdown and register it under a new name. The report service already knows how to find an exporter and call it.
+
 #### See the change in [OpenClosedPrinciple.ts](./OpenClosedPrinciple.ts)
 
-Suppose the app exports CSV and JSON. Tomorrow it needs Markdown. Next week it needs an audit entry after every successful export.
+Now suppose you also need to record every successful export. Compare what changes in each case.
 
 | Request | What changes | Keep stable |
 | --- | --- | --- |
@@ -149,9 +168,12 @@ Client → AuditedReportService → ReportService → registry.get(format)
              └─ record the format and row count after success
 ```
 
-The **composition root** is the place that constructs and connects the objects. It can change when a new format arrives. The stable part is the lookup and delegation logic.
+**Where does the new registration go?** In the **composition root**, the place where the application creates and connects objects. It might just be a few lines in `main()`. Adding an entry there leaves the report service unchanged.
 
 ### TypeScript example
+
+<details>
+<summary>Add payment logging without editing the payment providers</summary>
 
 A payment wrapper can log any successful payment without changing each provider.
 
@@ -174,6 +196,8 @@ class LoggedPayment implements PaymentMethod {
 }
 ```
 
+</details>
+
 ### Design choices
 
 #### Three ways to extend behaviour
@@ -182,9 +206,7 @@ class LoggedPayment implements PaymentMethod {
 - **Registry** maps an input key to an implementation. Use a `Map` for dynamic registration or a `Record` for a known set of keys.
 - **Decorator** wraps an existing operation to add work before or after it.
 
-
-
-**Strategic closure** means deciding which change to protect against. This exporter design absorbs new formats. Changing the row data model could still affect every exporter.
+**What stays stable?** Here the service can handle new formats. A change to the shape of a row might still affect every exporter. Choosing which change to prepare for is called **strategic closure**.
 
 ```text
 Repeated branching                 One place to select
@@ -197,7 +219,7 @@ Scheduler  ── if CSV / JSON        Scheduler  ──▶      │
 
 **Warning signs.** Repeated type checks, a growing list of boolean flags, or a new format that requires edits to every caller. One small switch in the composition root may be enough.
 
-**TypeScript choice.** `satisfies Record<Format, Exporter>` checks that all known keys have exporters while preserving the inferred types of the entries. For formats loaded at runtime, use a registry and decide how to handle unknown or duplicate keys.
+**Fixed or open list?** For a fixed list, `satisfies Record<Format, Exporter>` lets the compiler flag a missing format. If plugins can add formats while the app runs, use a registry and decide what happens for duplicate or unknown names.
 
 See [Strategy](../design-patterns/NOTES.md#1-strategy-pattern) for replacing an algorithm and [Decorator](../design-patterns/NOTES.md#2-decorator-pattern) for adding behaviour around it.
 
@@ -229,11 +251,13 @@ See [Strategy](../design-patterns/NOTES.md#1-strategy-pattern) for replacing an 
 
 ### Core idea
 
-**LSP means a replacement must keep every promise its caller relies on.** Matching method names gets you through the compiler. Behaviour decides whether the substitution works.
+**LSP means a replacement must keep the promises of the original type.** A caller should still get the behaviour it was promised after the swap.
 
-**Analogy.** Imagine a replacement printer. It accepts the same print request, reports success, but drops the last page. It fits the plug and still breaks the job.
+**Analogy.** A replacement printer accepts every job but silently drops the last page. The buttons still work, yet the printer fails its most important promise.
 
 ### How it works
+
+**Can a store that trims spaces replace an ordinary file store?** Try saving `"  hi  "` and reading it back. If the contract promises the exact text, getting `"hi"` breaks it. The method signatures can still match perfectly.
 
 #### Diagnose the file stores
 
@@ -245,7 +269,7 @@ See [Strategy](../design-patterns/NOTES.md#1-strategy-pattern) for replacing an 
 | Three-file quota | Fourth valid write fails | The caller now has to check capacity |
 | Trimming store | `"  hi  "` comes back as `"hi"` | Exact content must survive |
 
-**Phase 2 changes the contract explicitly.** A read-only source offers only reading and listing. A full store supports at least two files. Additional writes may fail with a documented `StorageWriteError`, and a failure leaves the files unchanged. A quota is now compatible with the contract.
+**Phase 2 splits the jobs.** A backup needs two things from the source, listing and reading. The destination only needs to write. A read-only store can now be a source without pretending it can save files.
 
 ```text
 backup(source, destination)
@@ -257,9 +281,14 @@ WriteOnlyFileStore ──▶ valid destination
 MemoryFileStore    ──▶ either role
 ```
 
-Changing the contract also changes what callers must handle. If backup stops on a full destination, the files it copied earlier remain there. A caller that needs all-or-nothing backup needs a stronger contract.
+**Why is a quota allowed in Phase 2?** The revised contract guarantees space for two files. Later writes may fail with `StorageWriteError`. A failed write must leave existing data unchanged. The caller can now plan for a full store.
+
+A backup can still stop after copying two files. If the caller needs all files copied together or none at all, that is a stronger promise.
 
 ### TypeScript example
+
+<details>
+<summary>See a single shared check that catches unwanted trimming</summary>
 
 Run the same suite against a fresh instance of every implementation. Include an intentionally broken implementation to check the tests themselves.
 
@@ -269,6 +298,8 @@ function checkExactWrite(store: { write(name: string, text: string): void; read(
   if (store.read("note") !== "  hi  ") throw new Error("Content changed");
 }
 ```
+
+</details>
 
 ### Design choices
 
@@ -281,8 +312,6 @@ function checkExactWrite(store: { write(name: string, text: string): void; read(
 | Invariants | Do the rules that must always hold still hold? |
 | Errors | Can the caller handle every new failure under the existing contract? |
 | History | Can new operations change something the caller expects to stay fixed? |
-
-
 
 A common warning sign is a caller that checks `instanceof ReadOnlyFileStore` before writing. Split the capabilities with [ISP](#4-interface-segregation-principle-isp) or change the contract explicitly. A silent no-op can break a promise just as easily as an unexpected exception.
 
@@ -297,7 +326,10 @@ Imagine a pet clinic that accepts every dog and returns a treatment record.
 
 **Memory aid.** Accept at least as much and guarantee at least as much.
 
-TypeScript can allow a method to narrow its input. This is called **bivariance**. Under `strictFunctionTypes`, a function property such as `treat: (dog: Dog) => RecordOfCare` gives stricter input checks than method syntax. Also watch mutable arrays. Treating a `Dog[]` as an `Animal[]` can let another caller push a cat. Use a read-only view when a client only reads.
+**Where can TypeScript miss a mistake?**
+
+- A method that accepts only puppies can sometimes pass a type check for a method that should accept all dogs. This checking rule is called **bivariance**. Under `strictFunctionTypes`, a function property such as `treat: (dog: Dog) => RecordOfCare` checks inputs more strictly.
+- Giving someone your `Dog[]` as an `Animal[]` lets them add a cat. If they only need to look at the animals, accept a read-only array.
 
 ### What I Got Wrong the First Time
 
@@ -327,11 +359,13 @@ TypeScript can allow a method to narrow its input. This is called **bivariance**
 
 ### Core idea
 
-**ISP gives each caller a contract containing only the operations it needs.**
+**ISP means a caller should depend only on the operations it needs.** Start with what the caller actually does.
 
-**Analogy.** A hotel guest gets a room key. Housekeeping needs access to several rooms. Reception can issue new keys. One building supports all three roles, but each person gets different access.
+**Analogy.** A hotel guest needs a key to one room. Housekeeping needs access to several rooms. Reception can issue keys. One hotel supports several roles.
 
 ### How it works
+
+**Why should a profile screen care whether a cache can delete users?** It only needs to look up one user. If the screen asks for `UserLookup`, either a cache or a full repository can provide the result.
 
 #### Start with the clients in [InterfaceSegregationPrinciple.ts](./InterfaceSegregationPrinciple.ts)
 
@@ -343,7 +377,7 @@ TypeScript can allow a method to narrow its input. This is called **bivariance**
 | `registerIfNew` | Look up and save | `UserLookup & UserWriter` |
 | `removeUser` | Delete a user | `UserDeleter` |
 
-The repository can implement all four roles. A cache can implement just the two read roles. The profile screen works with either.
+One class can support several roles. Follow each row from the function on the left to the objects that can help it.
 
 ```text
 Clients               Roles              Implementations
@@ -353,9 +387,12 @@ registerUser ───────▶ UserWriter   ◀──── Repository
 removeUser ─────────▶ UserDeleter  ◀──── Repository
 ```
 
-Read across a row. The profile screen can work with either implementation. It has no reason to know whether the object can delete a user.
+`registerIfNew` needs two operations. The `&` in `UserLookup & UserWriter` means one object must provide both.
 
 ### TypeScript example
+
+<details>
+<summary>Use a one-method fake to display a profile</summary>
 
 ```ts
 interface UserLookup {
@@ -372,6 +409,8 @@ console.log(showProfile(fake, "18")); // Mayur
 
 The one-method fake is a useful test of the design. If testing a profile screen requires a delete stub, check whether the screen receives too much.
 
+</details>
+
 ### Design choices
 
 **Start with a caller.** List its calls, group operations used together and name that role. Let a concrete class implement multiple roles. Combine them at the point of use if one workflow needs several.
@@ -384,7 +423,9 @@ The one-method fake is a useful test of the design. If testing a profile screen 
 
 For a small in-memory exercise, `findAll().length` is fine. If counting users becomes a frequent database operation, offer a `count()` role backed by a count query.
 
-**Trade-off.** A wide interface is fine when its clients use the whole contract. One interface per method adds noise when those methods always travel together. Narrowing a TypeScript interface helps callers at compile time. Access control still needs its own checks.
+**When should you stop splitting?** If every client uses the same three methods together, keep them in one interface. Splitting them creates extra types without simplifying any caller.
+
+A narrow TypeScript interface describes what a caller needs. The service must still check who has permission to perform the operation.
 
 ### What I Got Wrong the First Time
 
@@ -414,11 +455,13 @@ For a small in-memory exercise, `findAll().length` is fine. If counting users be
 
 ### Core idea
 
-**DIP keeps business rules and infrastructure dependent on abstractions.** The business rules define what they need. Infrastructure implements that contract. The policy can stay the same when the technology changes.
+**DIP means business rules define the operations they need, and outside services implement those operations.** Both sides depend on the same contract.
 
-**Analogy.** A lamp needs power through a socket. The grid, a generator or a battery inverter can supply it. The lamp has no reason to know which one is running.
+**Analogy.** A lamp expects power through a socket. A battery inverter or the grid can supply it. The lamp works with either source.
 
 ### How it works
+
+**How do you test a reminder due in three days without waiting?** Give the reminder service a clock you can set and a sender that records messages. The service still makes the real decision about when to send.
 
 #### Follow the arrows in [DependencyInversionPrinciple.ts](./DependencyInversionPrinciple.ts)
 
@@ -428,7 +471,9 @@ Expiry notifier ─────────▶ Clock ◀────────
                 └────────▶ NotificationSender ◀────── EmailSender / FakeSender
 ```
 
-The notifier decides **whether** to send a reminder. The clock supplies the time. The sender decides **how** to submit the message. The notifier calls the sender at runtime, but its source code only needs the contract.
+1. The **clock** tells the notifier what time it is.
+2. The **notifier** checks the expiry date and decides whether to send.
+3. The **sender** handles delivery. The test sender saves the message so you can inspect it.
 
 #### Why inject the clock?
 
@@ -443,6 +488,9 @@ The notifier decides **whether** to send a reminder. The clock supplies the time
 Check whether the expiry is already past **before** rounding up. Otherwise a recently expired subscription can round to zero days and receive a reminder.
 
 ### TypeScript example
+
+<details>
+<summary>Replace the system clock with a fixed time using one small interface</summary>
 
 The business function needs the current time. Only the wiring code chooses the clock.
 
@@ -460,9 +508,11 @@ console.log(hasExpired(999, fixedClock)); // true
 
 This small example uses milliseconds. The runnable notifier takes `Date` objects and also checks the three-day window.
 
+</details>
+
 ### Design choices
 
-**Two rules.** The high-level policy and low-level adapters both depend on an abstraction. Keep the abstraction independent of implementation details. If a sender contract requires an SMTP connection or an SDK response type, the provider has leaked into the policy.
+**What is inverted?** When a notifier creates an `EmailSender` directly, it depends on that provider. Let the notifier define `send(to, body)` instead. Each provider then needs an **adapter**, a class that translates the call into the provider’s API.
 
 ```text
 Source dependencies
@@ -472,7 +522,7 @@ Runtime call
   Notifier ── send(to, body) ──▶ EmailSender
 ```
 
-This is the **inversion**. The caller still initiates the request. The adapter now depends on the contract the caller defines.
+Read the top line as “who needs to know about which type?” Read the bottom line as “who calls whom when the program runs?” The adapter knows the contract. The notifier can run without importing the adapter.
 
 #### DIP, DI and IoC
 
@@ -483,7 +533,7 @@ This is the **inversion**. The caller still initiates the request. The adapter n
 | Inversion of control (IoC) | Who controls an operation or its setup? | A framework constructs the notifier |
 | Service locator | Where does the object find a dependency? | It calls a global container itself |
 
-Passing a concrete email SDK into a constructor is DI. If the business logic still uses that SDK's types and request format, it remains coupled to the provider.
+**Why DI alone is not enough.** Passing an email provider’s client into a constructor is injection. If the notifier must still build that provider’s request, switching providers still changes the notifier. Put that translation in the adapter.
 
 - **Spot a hidden dependency.** Look for a real clock, random number, environment variable, singleton or network client created inside a business rule.
 - **Wire it once.** Put construction in a composition root such as `main()`. TypeScript's `import type` lets an adapter refer to an interface without adding a runtime import.
@@ -508,7 +558,7 @@ Passing a concrete email SDK into a constructor is DI. If the business logic sti
 
 **5. Constructor, method or setter injection?** Use a constructor for required dependencies, a method parameter for a single call and a setter for deliberate reconfiguration.
 
-**6. Service locator or DI container?** A locator hides dependencies inside calls to a registry. Constructor injection makes them visible. Manual wiring in `main` is enough here. Containers manage larger dependency graphs and lifetimes but add configuration and make wiring errors harder to trace. Interface types disappear at runtime, so a container needs a runtime token.
+**6. Service locator or DI container?** A locator hides dependencies inside registry calls. Constructor injection makes them visible. You can pass them in manually. A container helps with many dependencies but adds setup and requires runtime tokens for interfaces.
 
 **7. What makes a contract leaky?** `query(sql)` forces checkout to understand SQL. `getTotalMinor(orderId)` expresses the value checkout needs.
 

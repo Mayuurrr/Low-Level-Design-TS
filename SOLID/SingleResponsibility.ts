@@ -188,23 +188,22 @@ class RegistrationService {
     const canonicalEmail = normalizeEmail(email);
     this.validator.validate(canonicalEmail, password);
     const passwordHash = await this.hasher.hash(password);
-    // Build the welcome message before persisting so a template failure never leaves a partial registration.
+    // Prepare the email first. A template error should leave no saved user.
     const message = this.template.create(canonicalEmail);
     await this.repository.save({ email: canonicalEmail, passwordHash });
 
-    // Start each effect in its own async call so a synchronous throw cannot skip the other.
-    const sideEffects = [
-      { name: "email", run: () => this.emailSender.send(canonicalEmail, message) },
-      { name: "audit", run: () => this.auditRecorder.audit(canonicalEmail) }
-    ];
+    // Start each task in its own promise so even an immediate throw can't skip the other.
+    const [emailResult, auditResult] = await Promise.allSettled([
+      Promise.resolve().then(() => this.emailSender.send(canonicalEmail, message)),
+      Promise.resolve().then(() => this.auditRecorder.audit(canonicalEmail))
+    ]);
 
-    const results = await Promise.allSettled(sideEffects.map(async effect => effect.run()));
-    results.forEach((result, index) => {
-      if (result.status === "rejected") {
-        const name = sideEffects[index]?.name ?? "unknown";
-        this.errorReporter.report(`Side effect "${name}" failed for ${canonicalEmail}`, result.reason);
-      }
-    });
+    if (emailResult.status === "rejected") {
+      this.errorReporter.report(`Side effect "email" failed for ${canonicalEmail}`, emailResult.reason);
+    }
+    if (auditResult.status === "rejected") {
+      this.errorReporter.report(`Side effect "audit" failed for ${canonicalEmail}`, auditResult.reason);
+    }
   }
 }
 

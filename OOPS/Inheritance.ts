@@ -47,20 +47,11 @@ function assertNonNegativeSafeInteger(value: number, label: string): void {
   }
 }
 
-function safeAdd(a: number, b: number, label: string): number {
-  const sum = a + b;
-  if (!Number.isSafeInteger(sum)) {
+function checkedPay(amount: number, label: string): number {
+  if (!Number.isSafeInteger(amount)) {
     throw new Error(`${label} exceeds safe integer limit`);
   }
-  return sum;
-}
-
-function safeMultiply(a: number, b: number, label: string): number {
-  const product = a * b;
-  if (!Number.isSafeInteger(product)) {
-    throw new Error(`${label} exceeds safe integer limit`);
-  }
-  return product;
+  return amount;
 }
 
 class Employee {
@@ -81,9 +72,9 @@ class Employee {
     this.salaryInPaise = salaryInPaise;
   }
 
-  // Template Method: subclasses override calculateAdditionalPay() and cannot forget base salary.
+  // Employee adds the base salary. Subclasses supply only the extra pay.
   calculateMonthlyPay(): number {
-    return safeAdd(this.salaryInPaise, this.calculateAdditionalPay(), "Monthly pay");
+    return checkedPay(this.salaryInPaise + this.calculateAdditionalPay(), "Monthly pay");
   }
 
   protected calculateAdditionalPay(): number {
@@ -124,7 +115,7 @@ class Manager extends Employee {
   }
 
   protected override calculateAdditionalPay(): number {
-    return safeMultiply(this.reports.size, this.bonusPerReport, "Manager bonus");
+    return checkedPay(this.reports.size * this.bonusPerReport, "Manager bonus");
   }
 
   addReport(employee: Employee): void {
@@ -134,6 +125,7 @@ class Manager extends Employee {
     if (this.reports.has(employee.id)) {
       throw new Error("Employee is already a report");
     }
+    // Adding someone who already manages me would create a cycle.
     if (employee.hasTransitiveReport(this.id)) {
       throw new Error("Circular reporting is not allowed");
     }

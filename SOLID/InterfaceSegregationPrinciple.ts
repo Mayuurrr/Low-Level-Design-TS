@@ -140,9 +140,7 @@ function registerUser(repo: UserWriter, user: User): void {
   repo.save(user);
 }
 
-// Check-then-act. This is safe ONLY because both roles are synchronous. With an async or
-// shared store, two callers can both pass the check and one save() fails. The client would
-// then need one atomic role (for example saveIfAbsent) instead of two.
+// For a shared database, use one atomic saveIfAbsent operation to avoid races.
 function registerIfNew(repo: UserLookup & UserWriter, user: User): void {
   if (repo.findById(user.id)) return;
   repo.save(user);

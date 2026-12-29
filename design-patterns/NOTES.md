@@ -12,14 +12,17 @@ Imagine a food-delivery app. Read the middle columns first, then try naming the 
 | [Observer Pattern](#4-observer-pattern) | Who reacts to an event | Tell the customer and rider that the food is ready. | [Observer.ts](./Observer.ts) |
 | [Command Pattern](#5-command-pattern) | Which request to run later | Queue a print-receipt request. | [Command.ts](./Command.ts) |
 | [State Pattern](#6-state-pattern) | Which actions are allowed now | Cancelling a paid order triggers a refund. A delivered order rejects cancellation. | [State.ts](./State.ts) |
+| [Builder Pattern](#7-builder-pattern) | How an object is assembled | Choose bread, fillings and sauces before placing a sandwich order. | [Builder.ts](./Builder.ts) |
 
----
+**How the patterns fit together.** A Factory chooses a query builder for a database. The Builder adds filters to a query. A Strategy decides how to price delivery, while State decides whether the order can still be changed.
 
-**Common interview mix-up.** A factory can **create** an express pricing strategy. Checkout **uses** that strategy to calculate a fee. The order's **state** decides whether checkout is still allowed. These patterns can work together.
+| Pattern family | Main question | Patterns in this guide |
+| --- | --- | --- |
+| Creational | How do we make an object? | Factory, Builder |
+| Structural | How do objects fit together? | Decorator |
+| Behavioural | Who does the work, and when? | Strategy, Observer, Command, State |
 
-**Pattern families.** Creational patterns decide how objects are made (Factory). Structural patterns describe how objects fit together (Decorator). Behavioural patterns organise who does what and when (Strategy, Observer, Command and State).
-
-**Quick revision.** Read the core idea, trace the diagram and try answering the questions aloud. Use the design choices to explain when a simpler solution would work.
+The **client** is the code that uses a pattern. The **interface** lists the operations it can call. A **concrete implementation** supplies the code that does the work.
 
 ---
 
@@ -27,13 +30,15 @@ Imagine a food-delivery app. Read the middle columns first, then try naming the 
 
 ### Core idea
 
-**Strategy puts interchangeable ways of doing one job behind a common operation.** The caller picks a strategy and the context delegates to it.
+**Strategy lets you choose between different ways of doing the same job.** The caller picks a method and the object uses it.
 
-**Analogy.** Think of directions in a maps app. You choose walking, cycling or driving. The destination stays the same, but the route changes.
+**Analogy.** A maps app offers walking, cycling and driving. Your destination stays the same. Each choice gives you a different route.
 
 ### How it works
 
-#### Trace [Strategy.ts](./Strategy.ts)
+**How much does it cost to ship the same 2 kg parcel?** Standard shipping charges a flat ₹50. Express charges ₹100 plus ₹10 per kg. The calculator can call `calculate(2)` for either choice.
+
+#### [Strategy.ts](./Strategy.ts)
 
 | Same call | Selected strategy | Result |
 | --- | --- | ---: |
@@ -41,22 +46,19 @@ Imagine a food-delivery app. Read the middle columns first, then try naming the 
 | `calculate(2)` | Express | ₹100 + 2 × ₹10 = ₹120 |
 | `calculate(2)` | Free | ₹0 |
 
-The calculator checks the weight once. The strategy owns the pricing formula. Adding drone shipping only requires another implementation and a place to select it.
+The calculator checks that the weight is valid. Every shipping option then gets the same input. Adding drone shipping means supplying another formula and making it available for selection.
 
-#### Structure
+#### Who does what?
 
 ```text
-┌───────────────┐   has-a    ┌──────────────────┐
-│    Context    │──────────▶ │ <<interface>>    │
-│ setStrategy() │            │    Strategy      │
-│ doWork()      │            │ execute(data)    │
-└───────────────┘            └────────▲─────────┘
-                                      │ implements
-                      ┌───────────────┼───────────────┐
-               StrategyA          StrategyB       StrategyC
+Client picks ExpressShipping
+            │
+            ▼
+ShippingCalculator.calculate(2)
+            └─▶ ExpressShipping.calculate(2) → 100 + 2 × 10 → ₹120
 ```
 
-The **context** is `ShippingCalculator`. It holds one **strategy** and calls its `calculate` method. The three shipping classes are **concrete strategies**. The **client** chooses which one to supply.
+The **context** is `ShippingCalculator`. The **strategy** is the pricing rule it holds. Standard, express and free shipping each provide one version of that rule.
 
 ```text
 Before    calculate(weight, mode) → branch on every mode
@@ -64,6 +66,9 @@ After     calculate(weight)       → selectedStrategy.calculate(weight)
 ```
 
 ### TypeScript example
+
+<details>
+<summary>Switch between UPI and card payments without changing checkout</summary>
 
 **Before.** Checkout branches on every payment type. A new method requires another branch.
 
@@ -99,6 +104,8 @@ checkout.setStrategy(new CardPayment());
 console.log(checkout.pay(500));          // Card: charged 510
 ```
 
+</details>
+
 ### Design choices
 
 Use Strategy for independently changing algorithms such as pricing, routing and validation. If two variants only differ by a constant, a small configuration table is easier to read.
@@ -115,8 +122,7 @@ If many requests share one calculator, changing its strategy for each request ca
 
 #### TypeScript, Node and React notes
 
-A function can be a strategy. Think of `array.sort(compareFn)`, a form validator or a React `renderItem` prop. A class becomes useful when a strategy needs configuration or related operations.
-Node authentication handlers and form validators can also use this approach. A simple type such as `type PriceRule = (amount: number) => number` is enough for a single calculation.
+For one calculation, a function such as `type PriceRule = (weight: number) => number` can be enough. `array.sort(compareFn)` works the same way. A React list can accept a `renderItem` function, and a Node service can choose a validator per request. A class is useful when several operations share settings.
 
 ### What I Got Wrong the First Time
 
@@ -144,11 +150,13 @@ Node authentication handlers and form validators can also use this approach. A s
 
 ### Core idea
 
-**Decorator adds behaviour by wrapping an object that already implements the same interface.** Each layer can do work before or after delegating.
+**Decorator adds a feature by wrapping an object.** The wrapper supports the same operations, so you can wrap it again.
 
-**Analogy.** Think of a coffee order. A second helping of milk costs another ₹20. You can add it without inventing a new coffee type.
+**Analogy.** Start with an espresso. Add milk, then sugar. The cashier can still ask for the price of a coffee, whatever you added.
 
 ### How it works
+
+**Why does a ₹100 espresso end up costing ₹125?** Milk asks the espresso for its price and adds ₹20. Sugar asks the milk layer for its price and adds ₹5. Each layer needs to know only its own extra cost.
 
 #### Read [Decorator.ts](./Decorator.ts) from the inside out
 
@@ -158,7 +166,7 @@ Node authentication handlers and form validators can also use this approach. A s
 | Add milk | Espresso, Milk | ₹120 |
 | Add sugar | Espresso, Milk, Sugar | ₹125 |
 
-The **component** is the common `Coffee` interface. `Espresso` is the base component. Each decorator also implements `Coffee` and stores another `Coffee`.
+`Coffee` is the shared interface, sometimes called the **component**. `Espresso` is the plain coffee. Each topping is a **decorator** because it holds a coffee and also acts like one.
 
 ```text
 Calls     Client ──▶ AddSugar ──▶ AddMilk ──▶ Espresso
@@ -168,6 +176,9 @@ Returns   ₹125   ◀── add ₹5   ◀── add ₹20 ◀── ₹100
 Calls go inward. Each layer adds its price on the way back. A common base decorator can forward operations that a particular topping leaves unchanged.
 
 ### TypeScript example
+
+<details>
+<summary>Follow a message through two wrappers and see which runs first</summary>
 
 **Before.** A separate subclass for every message combination quickly leads to names like `EncryptedCompressedMessage`.
 
@@ -204,6 +215,8 @@ console.log(msg.send()); // enc(zip(Hello))
 
 Here `enc` and `zip` are labels to show the order of calls.
 
+</details>
+
 ### Design choices
 
 Use it for optional, stackable features such as toppings, logging or timing. A single fixed choice often needs only configuration. When order is critical, provide a factory that builds the correct sequence.
@@ -212,11 +225,16 @@ Use it for optional, stackable features such as toppings, logging or timing. A s
 
 **Trade-off.** The client sees the shared contract. If it repeatedly needs the original object's special methods or must unwrap five layers to debug a price, reconsider the boundary.
 
-**Order can change the result.** On ₹100, a ₹10 discount followed by a 10% fee gives ₹99. Applying the fee first and then the discount gives ₹100. Decide and document the order.
+**Does order matter?** Flat toppings give the same total in either order. A percentage fee works differently.
+
+| Start at ₹100 | After step 1 | After step 2 |
+| --- | ---: | ---: |
+| ₹10 discount, then 10% fee | ₹90 | ₹99 |
+| 10% fee, then ₹10 discount | ₹110 | ₹100 |
 
 #### TypeScript, Node and React notes
 
-A higher-order function like `withLogging(fn)` can wrap a function. React higher-order components wrap components. TypeScript's `@decorator` syntax is a separate language feature that can modify a class or its members when the class is defined. Middleware can use a similar structure when one layer runs code before and after the next handler.
+`withLogging(fn)` wraps a function. A React higher-order component wraps another component. Middleware can run work before and after the next handler. These all show the idea of wrapping. TypeScript’s `@decorator` syntax is a separate language feature.
 
 ### What I Got Wrong the First Time
 
@@ -249,15 +267,17 @@ A higher-order function like `withLogging(fn)` can wrap a function. React higher
 
 ### Core idea
 
-**A factory chooses and creates an object for a caller.** The caller needs to know what it wants and how to use the result. Construction details stay in one place.
+**A factory creates the object you ask for and hides the setup steps.** The caller can use the result without knowing how to construct it.
 
-**Analogy.** At a pizza counter you order a margherita. The kitchen chooses the ingredients and equipment. You receive a pizza.
+**Analogy.** You order a margherita. The kitchen picks the ingredients and equipment. You only need to know what to order.
 
 ### How it works
 
-#### Trace [Factory.ts](./Factory.ts)
+**What happens when a user selects CSV?** The app passes `"csv"` to the factory. The factory looks up the code that creates a CSV exporter. The app gets an exporter and calls `export(rows)`.
 
-The **client** asks the **factory** for a product. All concrete products implement `Exporter`, so the client can call `export` without knowing which class was created.
+#### [Factory.ts](./Factory.ts)
+
+A **registry** is a lookup table. Here each entry stores a **creator**, a function that makes an exporter. The exporter it returns is the **product**.
 
 ```text
 registerDefaults(factory)                Client
@@ -276,9 +296,12 @@ create(" CSV ") → normalise to "csv" → call the creator
                                       └─ new CsvExporter()
 ```
 
-A registry of **creator functions** can build a fresh exporter on each request. The [OCP example](../SOLID/OpenClosedPrinciple.ts) registers **existing exporters** and reuses them. Pick based on the lifetime you need.
+**Why store functions?** Calling the creator can give each request a fresh exporter. The [OCP example](../SOLID/OpenClosedPrinciple.ts) stores existing exporters and reuses them. Reuse works well when there is no request-specific data to carry over.
 
 ### TypeScript example
+
+<details>
+<summary>Choose an email or SMS sender from a typed list of creators</summary>
 
 **Before.** Each caller branches on the requested channel and creates its own notifier.
 
@@ -315,6 +338,8 @@ NotifierFactory.create("sms").send("Your OTP is 4821"); // SMS: Your OTP is 4821
 
 Adding push here means extending `Channel` and providing a matching creator. The compiler checks that every known channel has an entry.
 
+</details>
+
 ### Design choices
 
 Use a factory when runtime input selects a product or construction requires several dependencies. Direct construction is fine for one simple, stable type.
@@ -328,7 +353,11 @@ Factory Method     ReportJob.run() ────────▶ this.createExport
 Abstract Factory   DarkThemeFactory ────────▶ dark button + dark menu
 ```
 
-**Runtime input.** A TypeScript union only checks typed callers. For a value from a request, normalise the key and handle an unknown key explicitly. A `Map` or a registry built with `Object.create(null)` keeps inherited keys like `constructor` out of the lookup. Keep a duplicate registration from silently replacing an existing creator.
+**What about an unknown format?**
+
+1. Trim the input and convert it to lowercase so `" CSV "` and `"csv"` mean the same thing.
+2. Look it up in a `Map` or an object created with `Object.create(null)`. That way, inherited names like `constructor` cannot accidentally match.
+3. Reject missing formats with a clear error. When registering a format, reject duplicates so the original creator stays in place.
 
 #### TypeScript, Node and React notes
 
@@ -366,15 +395,17 @@ Use a function for simple creation. A `Record` works for a fixed union. A `Map` 
 
 ### Core idea
 
-**Observer lets one object announce a change to many independent listeners.** The subject knows how to notify them. Each listener decides how to react.
+**Observer lets several listeners react to one event.** The object that announces the change keeps track of who has signed up.
 
-**Analogy.** A restaurant marks an order ready. The customer's app shows an alert and the rider's app updates the pickup list. The kitchen does not need to know what either app displays.
+**Analogy.** When a restaurant marks an order ready, the customer gets an alert and the rider sees a new pickup. The kitchen announces the change once.
 
 ### How it works
 
-#### Trace [Observer.ts](./Observer.ts)
+**Can the same price update trigger an alert and update a chart?** Yes. Each listener gets the price and makes its own decision. Adding another listener leaves the price publisher unchanged.
 
-A stock ticker has two listeners for TCS. One watches for an upward crossing of 4,000. The other averages the last three updates, ignoring consecutive repeats.
+#### [Observer.ts](./Observer.ts)
+
+The alert fires only when the price crosses from 4,000 or below to above 4,000. The chart averages up to three recent updates. Consecutive repeats produce no event.
 
 | Price | Alert | Moving average |
 | ---: | --- | ---: |
@@ -384,20 +415,17 @@ A stock ticker has two listeners for TCS. One watches for an upward crossing of 
 | 4,030 | Already above | 4,020 |
 | 4,030 | No event | 4,020 |
 
-#### Structure
+#### Who does what?
 
 ```text
-┌────────────────────┐   notifies   ┌──────────────────┐
-│      Subject       │─────────────▶│ <<interface>>    │
-│ observers: []      │   (many)     │    Observer      │
-│ subscribe(o)       │              │ update(event)    │
-│ unsubscribe(o)     │              └────────▲─────────┘
-│ notify(event)      │                       │ implements
-└────────────────────┘             ┌─────────┴─────────┐
-                              ObserverA           ObserverB
+StockTicker receives 4,010 after 3,950
+  ├─▶ PriceAlert     3,950 ≤ 4,000 and 4,010 > 4,000 → alert
+  └─▶ MovingAverage  (3,950 + 4,010) ÷ 2             → 3,980
 ```
 
-The **subject** is `StockTicker`. The **observers** are `PriceAlert` and `MovingAverage`. The **event** carries the symbol, current price and previous price. In the runnable code, `subscribe` returns a function that removes that subscription.
+`StockTicker` is the **subject** that sends the event. `PriceAlert` and `MovingAverage` are the **observers** that receive it. Each event includes the symbol, price and previous price.
+
+**What if the listener list changes during an event?** Make a copy of the list before sending. That copy is called a snapshot.
 
 ```text
 Start of event 1       Snapshot [A, B]
@@ -410,6 +438,9 @@ Event 2 recipients     B, C
 The snapshot fixes the recipients for one event. It also means a listener removed by someone else during that event can still receive it.
 
 ### TypeScript example
+
+<details>
+<summary>Subscribe two listeners to an order update and remove one</summary>
 
 **Before.** Adding a new alert requires editing the order service. With subscriptions, the new listener registers itself.
 
@@ -454,6 +485,8 @@ tracker.markShipped("A1"); // both react
 stop();                    // email observer leaves; the other keeps working
 ```
 
+</details>
+
 ### Design choices
 
 Use it when listeners can come and go independently. Prefer explicit calls for a workflow that must run in order, such as charging before shipping.
@@ -467,11 +500,15 @@ Use it when listeners can come and go independently. Prefer explicit calls for a
 
 **Cost.** With n subscribers, copying the set and visiting each recipient takes O(n) time and O(n) temporary space before counting listener work. The sample recalculates a moving average over its window. A running sum and a circular buffer can make each update and average lookup O(1).
 
-**Lifecycle.** Cleanup should be *idempotent*, meaning repeated calls have the same effect as one. The callback returned for a duplicate subscription should leave the original subscription alone. If listeners can publish another event immediately, decide whether nested events should run at once or wait in a queue.
+**How does a listener leave?** `subscribe()` returns an unsubscribe function. Calling it twice should have the same effect as calling it once. This is called *idempotence*. An old unsubscribe function must leave a newer subscription alone.
+
+**What if a listener sends a new event?** Decide whether to handle it immediately or queue it until every listener has received the current event.
 
 #### TypeScript, Node and React notes
 
-Node's `EventEmitter` and React subscriptions use this idea. Unsubscribe when the listener's owner goes away. A synchronous `try/catch` handles synchronous throws. Async listeners need a separate policy for rejected promises. In React, an effect that subscribes can return the unsubscribe function as its cleanup.
+- **Node.** Remove listeners from an `EventEmitter` when their owner goes away.
+- **React.** An effect that subscribes can return the unsubscribe function as its cleanup.
+- **Errors.** A synchronous `try/catch` handles synchronous errors. Handle rejected promises separately for async listeners.
 
 ### What I Got Wrong the First Time
 
@@ -500,13 +537,15 @@ Node's `EventEmitter` and React subscriptions use this idea. Unsubscribe when th
 
 ### Core idea
 
-**Command packages a request as an object so you can run it later, queue it or undo it.**
+**Command turns one specific request into an object.** You can save it, run it later or keep enough information to undo it.
 
-**Analogy.** A restaurant ticket carries the dish and special instructions. The waiter submits it and the kitchen prepares it. The ticket can wait in a queue before anyone acts on it.
+**Analogy.** A waiter writes a kitchen ticket with the dish and instructions. The kitchen can read the ticket and prepare the dish later.
 
 ### How it works
 
-#### Trace [Command.ts](./Command.ts)
+**How can an editor undo a deletion after the text is gone?** Before deleting, the command knows the position. When it runs, it keeps the removed text. Undo puts that exact text back at that position.
+
+#### [Command.ts](./Command.ts)
 
 ```text
 Editor (invoker) → DeleteCommand (request) → TextDocument (receiver)
@@ -523,7 +562,14 @@ Editor (invoker) → DeleteCommand (request) → TextDocument (receiver)
 
 The last edit starts a new history branch. Replaying the old deletion would apply it to a different edit sequence.
 
-A **client** builds the command with its receiver and arguments. The **invoker** calls `execute()`. The **receiver** changes the document. Undo is optional in the general pattern. This editor requires it.
+| Role | In this editor | Job |
+| --- | --- | --- |
+| Client | Code handling a delete request | Chooses the document, position and length |
+| Command | `DeleteCommand` | Stores the request and the deleted text |
+| Invoker | `Editor` | Calls `execute()` and manages history |
+| Receiver | `TextDocument` | Changes the text |
+
+**How does redo work?** Each stack is a list where the last item added comes off first. Undo moves an edit to the redo stack. Redo moves it back. A fresh edit clears the redo stack.
 
 ```text
 History after executing A, B, C     Top is on the right
@@ -538,6 +584,9 @@ Execute D              [A, B, D]       []
 Move a command between stacks only after the operation succeeds. If an action throws, keep the history in place.
 
 ### TypeScript example
+
+<details>
+<summary>Trace two appends and one undo in a text editor</summary>
 
 **Before.** A central `undo()` switches on every kind of edit. Each new edit makes that switch longer.
 
@@ -583,6 +632,8 @@ history.undo();
 console.log(doc.text); // Hello
 ```
 
+</details>
+
 ### Design choices
 
 Use it for undo, delayed actions, retries or grouping operations into a macro. A direct call is simpler for a one-off action. Some effects, such as sending a message, cannot be undone.
@@ -596,7 +647,9 @@ Execute   A ───▶ B ───▶ C fails
 Rollback  undo A ◀──── undo B
 ```
 
-The third command must leave its own work consistent if it throws. The editor can only roll back the children that reported success. A remote effect like sending an email may need a follow-up correction. Retrying a queued command safely may require a request ID to prevent duplicate work.
+If C changes the document and then throws, C must clean up its own partial change. The macro only knows that A and B finished successfully.
+
+For a queued job, use a request ID when running it twice would cause a duplicate action. Some effects, such as sending an email, can only be followed by a correction.
 
 #### TypeScript, Node and React notes
 
@@ -628,13 +681,15 @@ A closure works for a local command. For a persisted job, store plain data and r
 
 ### Core idea
 
-**State lets the same action behave differently as an object's lifecycle changes.** The object forwards each action to its current state, which can choose the next state.
+**State lets an object respond differently to the same action as its situation changes.** Each state holds the rules for what can happen next.
 
-**Analogy.** Think of a turnstile. Push before paying and the gate blocks you. Insert a coin and the same push lets you pass. Passing through locks it again.
+**Analogy.** Push a locked turnstile and it blocks you. Pay, push again and it lets you through. Once you pass, the gate locks again.
 
 ### How it works
 
-#### Trace [State.ts](./State.ts)
+**Should cancelling an order always issue a refund?** A new order has no payment to refund. A paid order needs a full refund. After delivery, cancellation is rejected. The caller uses `cancel()` in all three cases.
+
+#### [State.ts](./State.ts)
 
 ```text
 Created ──pay──▶ Paid ──ship──▶ Shipped ──deliver──▶ Delivered
@@ -645,26 +700,26 @@ Cancelled      Cancelled        Returned
 (no refund)    (full refund)    (full refund)
 ```
 
-**Try the same call on three different orders.** `cancel()` on a new order simply cancels it. On a paid order it also refunds the payment. After delivery it throws and leaves the order unchanged.
+Read across the top for a successful order. Follow a downward arrow to see when the order ends early and whether the customer gets money back.
 
-#### Structure
+#### Who does what?
 
 ```text
-┌──────────────┐   delegates to   ┌──────────────────┐
-│   Context    │─────────────────▶│ <<interface>>    │
-│ state: State │                  │      State       │
-│ action()     │◀─────────────────│ action(context)  │
-└──────────────┘  sets new state  └────────▲─────────┘
-                                           │ implements
-                               ┌───────────┼───────────┐
-                            StateOne    StateTwo    StateThree
+Caller → order.cancel() → currentState.cancel(context)
+                              ├─ Created   → cancel
+                              ├─ Paid      → refund, then cancel
+                              └─ Delivered → reject
 ```
 
-- The **context** holds the current state and forwards calls to it.
-- The **state interface** lists the actions that the context can delegate.
-- Each **concrete state** defines what those actions do and which state comes next.
+The order is the **context**. It holds the current state. The **state interface** lists the actions. Each **concrete state**, such as `Paid`, decides how to handle those actions.
 
-A **state** describes the current situation. An **event** is a request such as `ship`. A **guard** checks a condition such as a nonblank tracking ID. A **transition** changes the state, and an **effect** performs associated work such as recording a refund.
+| Term | Meaning | Example |
+| --- | --- | --- |
+| State | Where the order is now | Paid |
+| Event | What someone asks to do | Ship the order |
+| Guard | What must be true first | The tracking ID has text |
+| Transition | How the state changes | Paid → Shipped |
+| Effect | Extra work caused by an action | Recording a refund on cancellation |
 
 ```text
 Paid + ship(trackingId)
@@ -677,6 +732,9 @@ Paid + ship(trackingId)
 Delivered, Returned and Cancelled are **terminal states** in this exercise. They accept no further lifecycle actions.
 
 ### TypeScript example
+
+<details>
+<summary>Compare status checks with separate Locked and Unlocked classes</summary>
 
 **Before.** Every method checks the status.
 
@@ -747,11 +805,13 @@ console.log(gate.push()); // Blocked
 
 The short version exposes `setState()` so the transition is easy to see. A caller could also use it to unlock the gate without paying. The order exercise keeps the transition operation inside the order.
 
+</details>
+
 ### Design choices
 
 Choose State when several actions branch on the same status and each status has meaningful behaviour. Use a transition table if you only need to check which moves are legal. For a few fixed cases, try a discriminated union and an exhaustive switch.
 
-**Who controls the next state?** Letting a state create its successor keeps the rule nearby but couples those classes. Centralising transitions makes the whole graph visible, at the cost of a larger context. A transition table works well when there are many edges and little behaviour.
+**Who chooses the next state?** A state can choose its own successor. That keeps the rule nearby, but each state has to know about the next one. The order can also own all the transitions. That makes the full flow easier to see but makes the order class larger.
 
 **State vs Strategy.** A shipping strategy changes the price of an order. The order's lifecycle decides whether shipping is legal. They can vary independently.
 
@@ -780,3 +840,155 @@ With concurrent requests, update only if the stored status still matches the exp
 **5. Where does it fit?** Order fulfilment, document approvals, media players and vending machines.
 
 > **Remember** — Same action, different outcome depending on what happened earlier.
+
+---
+
+## 7. Builder Pattern
+
+### Core idea
+
+**Builder assembles an object one choice at a time.** The builder keeps your choices. Calling `build()` checks that the result is ready and returns it.
+
+**Analogy.** At a sandwich counter, you choose bread, filling and sauce. You can skip the sauce. Changing your next order won’t change the sandwich you already received.
+
+### How it works
+
+**What if a search form has several optional filters?** Start with the table. Add a condition only when the user supplies a filter. At the end, build one query with the conditions in the right order.
+
+In [Builder.ts](./Builder.ts), the **client** calls each step. `QueryBuilder` remembers the choices. The **product** is a `Query` containing the SQL and its parameter values.
+
+```text
+Client                     What the builder remembers
+  │
+  ├─ select("id", "name")  Columns → id, name
+  ├─ from("users")         Table   → users
+  ├─ where("age", ">", 18) Filter  → age > ?     Value → 18
+  ├─ limit(10)             Limit   → 10
+  └─ build()
+       ▼
+     Query
+       ├─ sql     SELECT id, name FROM users WHERE age > ? LIMIT 10
+       └─ params  [18]
+```
+
+**Why return `this`?** Each step returns the same builder so the next call can continue working on it. This is called method chaining. Only `build()` returns a finished query.
+
+| Method | What happens if you call it again? |
+| --- | --- |
+| `select()` | Appends columns. With no columns, the query selects `*`. |
+| `where()` | Adds a condition joined with `AND`. Each value gets its own `?`. |
+| `from()`, `orderBy()`, `limit()` | Replaces the previous choice for that clause. |
+| `build()` | Returns a fresh snapshot and keeps the builder's choices. |
+
+**Does `build()` clear the filters?** Start a new example with just an age filter. Build once, add a city filter and build again.
+
+```text
+First query     WHERE age > ?                  [18]
+Second query    WHERE age > ? AND city = ?     [18, "Bangalore"]
+```
+
+The first query keeps its original filter. The builder remembers the age filter and adds the city filter for the second query. Start a fresh builder for an unrelated search.
+
+### TypeScript example
+
+<details>
+<summary>Replace a long list of HTTP request arguments with named steps</summary>
+
+A long list of positional arguments makes it hard to tell what each value means. You may have to pass `undefined` just to reach a later option. This is often called the **telescoping constructor** problem.
+
+```text
+new HttpRequest("/users", "POST", undefined, '{"a":1}', 5000)
+                                     ▲                  ▲
+                              Which option?       Which unit?
+```
+
+Named steps make each choice easier to read. This smaller example leaves out the timeout. The URL is required, GET is the default and calling `post()` sets the method and body together.
+
+```ts
+interface HttpRequest {
+  readonly url: string;
+  readonly method: "GET" | "POST";
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body?: string;
+}
+
+class HttpRequestBuilder {
+  private readonly url: string;
+  private readonly headers: Record<string, string> = {};
+  private body?: string;
+
+  constructor(url: string) {
+    this.url = url;
+  }
+
+  header(key: string, value: string): this {
+    this.headers[key] = value;
+    return this;
+  }
+
+  post(body: string): this {
+    this.body = body;
+    return this;
+  }
+
+  build(): HttpRequest {
+    return {
+      url: this.url,
+      method: this.body === undefined ? "GET" : "POST",
+      headers: { ...this.headers },
+      body: this.body
+    };
+  }
+}
+
+const request = new HttpRequestBuilder("/users")
+  .header("Content-Type", "application/json")
+  .post('{"a":1}')
+  .build();
+
+console.log(request.method, request.url); // POST /users
+```
+
+The builder copies the headers so later edits stay separate. The SQL example goes one step further and freezes its result at runtime.
+
+</details>
+
+### Design choices
+
+| Situation | Simple choice | Example |
+| --- | --- | --- |
+| A few required values | Constructor | `new Point(2, 3)` |
+| Optional settings known upfront | Typed options object | `new Client({ url, timeoutMs: 5000 })` |
+| Choices arrive gradually or depend on earlier choices | Builder | Add filters only when a user selects them |
+| A common sequence repeats | A preset function or optional Director | Build the same JSON POST request for several endpoints |
+
+**When should validation happen?** Check a bad value as soon as you receive it. For example, `limit(0)` can never be valid. Check missing steps in `build()` because the caller may still supply them. A query without a table is fine halfway through construction.
+
+#### TypeScript, Node and React notes
+
+- Returning `this` keeps the specific builder type available when chaining methods.
+- A **step builder** can expose `build()` only after a required step. It adds more types, so start with a constructor or a clear error in `build()`.
+- In Node, query builders such as Knex and TypeORM use this style. In React projects, builders can help prepare test data such as `aUser().withRole("admin").build()`.
+
+### What I Got Wrong the First Time
+
+- **Partial updates.** If `select("id", "bad name")` throws after adding `id`, the next query has an unexpected column. Validate the whole list before appending anything.
+- **Values out of order.** In `age > ? AND city = ?`, the first `?` must receive `18` and the second must receive `"Bangalore"`. Storing each condition with its value keeps them in sync.
+- **Shared data.** `readonly` helps at compile time. `Object.freeze()` is shallow, so the SQL builder creates a new parameter array and freezes both the array and the query.
+- **Unchecked input.** A type assertion cannot validate a value from an API. The builder checks the operator and sort direction before adding them to the SQL.
+
+### Interview Questions & Answers
+
+**1. Builder or Factory?** A [Factory](#3-factory-pattern) answers “Which object should I create?” A Builder answers “Which parts should this object contain?” A factory could choose a query builder for a database, then the builder could assemble the query.
+
+**2. Why not use an options object?** Use one when the caller already knows all the settings. Builder helps when the caller adds parts over time or several steps must work together.
+
+**3. How do you enforce required fields?** Require them in the constructor, check them in `build()`, or use a step builder. Here `from()` can come before or after `select()`, so checking it in `build()` keeps the order flexible.
+
+**4. What is a Director?** It runs a familiar sequence of builder steps. Think of ordering a preset sandwich by name. A function is enough for a simple recipe, and this query builder needs no Director.
+
+**5. What can go wrong when you reuse a builder?** Old choices can carry into a new query, and shared arrays can change a previous result. Decide whether the builder resets or retains choices, and copy mutable data when building.
+
+**6. Why doesn't `req.query.sort as "ASC" | "DESC"` validate the input?** The assertion changes what TypeScript believes. The runtime value stays the same. Check that it equals `"ASC"` or `"DESC"` before using it. The existing `orderBy()` method does this.
+
+> **Remember** — The builder keeps the choices. The product captures them at the moment you call `build()`.

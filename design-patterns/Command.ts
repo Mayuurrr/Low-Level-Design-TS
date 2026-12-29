@@ -67,10 +67,14 @@ class TextDocument {
     return this.content;
   }
 
-  insert(pos: number, value: string): void {
+  private validatePosition(pos: number): void {
     if (!Number.isInteger(pos) || pos < 0 || pos > this.content.length) {
       throw new Error("Invalid position");
     }
+  }
+
+  insert(pos: number, value: string): void {
+    this.validatePosition(pos);
 
     if (value.length === 0) {
       throw new Error("Text cannot be empty");
@@ -83,9 +87,7 @@ class TextDocument {
   }
 
   remove(pos: number, len: number): string {
-    if (!Number.isInteger(pos) || pos < 0 || pos > this.content.length) {
-      throw new Error("Invalid position");
-    }
+    this.validatePosition(pos);
 
     if (!Number.isInteger(len) || len < 1) {
       throw new Error("Invalid length");
@@ -129,6 +131,7 @@ class DeleteCommand implements Command {
   private document: TextDocument;
   private pos: number;
   private len: number;
+  // The same command can run twice and remove different text each time.
   private readonly deletions: string[] = [];
 
   constructor(document: TextDocument, pos: number, len: number) {
@@ -180,7 +183,7 @@ class MacroCommand implements Command {
     } catch (error) {
       const rollbackErrors: unknown[] = [];
 
-      for (const command of [...executedCommands].reverse()) {
+      for (const command of executedCommands.reverse()) {
         try {
           command.undo();
         } catch (rollbackError) {
@@ -216,7 +219,8 @@ class Editor {
   }
 
   undo(): boolean {
-    const command = this.undoStack[this.undoStack.length - 1];
+    // Move the command only after undo succeeds.
+    const command = this.undoStack.at(-1);
 
     if (!command) return false;
 
@@ -229,7 +233,7 @@ class Editor {
   }
 
   redo(): boolean {
-    const command = this.redoStack[this.redoStack.length - 1];
+    const command = this.redoStack.at(-1);
 
     if (!command) return false;
 

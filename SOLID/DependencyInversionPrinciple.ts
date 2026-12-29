@@ -36,10 +36,12 @@
 
 // Consumer-owned abstractions (ports).
 
-class NotificationError extends Error {
-  readonly kind: "invalid-recipient" | "unavailable" | "timeout";
+type NotificationErrorKind = "invalid-recipient" | "unavailable" | "timeout";
 
-  constructor(kind: "invalid-recipient" | "unavailable" | "timeout", message: string) {
+class NotificationError extends Error {
+  readonly kind: NotificationErrorKind;
+
+  constructor(kind: NotificationErrorKind, message: string) {
     super(message);
     this.name = "NotificationError";
     this.kind = kind;
@@ -92,7 +94,9 @@ class SubscriptionExpiryNotifier {
     const expiryTime = expiresAt.getTime();
     if (Number.isNaN(expiryTime) || expiryTime < currentTime) return false;
 
-    const daysLeft = Math.ceil((expiryTime - currentTime) / 86_400_000);
+    // Check expiry before rounding. A plan that expired a minute ago rounds to zero days.
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const daysLeft = Math.ceil((expiryTime - currentTime) / msPerDay);
     if (daysLeft > 3) return false;
 
     await this.sender.send(email, `Your plan expires in ${daysLeft} day(s)`);
