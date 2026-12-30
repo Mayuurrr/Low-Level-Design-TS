@@ -4,7 +4,7 @@
 
 Imagine a food-delivery app. Read the middle columns first, then try naming the pattern before looking at the answer.
 
-| Topic | What needs to vary? | Food delivery example | Run the example |
+| Topic | What is the design question? | Food delivery example | Run the example |
 | --- | --- | --- | --- |
 | [Strategy Pattern](#1-strategy-pattern) | How a task is done | Calculate a delivery fee using standard or express pricing. | [Strategy.ts](./Strategy.ts) |
 | [Decorator Pattern](#2-decorator-pattern) | Which extras apply | Wrap a coffee with milk, then an extra shot. | [Decorator.ts](./Decorator.ts) |
@@ -13,16 +13,36 @@ Imagine a food-delivery app. Read the middle columns first, then try naming the 
 | [Command Pattern](#5-command-pattern) | Which request to run later | Queue a print-receipt request. | [Command.ts](./Command.ts) |
 | [State Pattern](#6-state-pattern) | Which actions are allowed now | Cancelling a paid order triggers a refund. A delivered order rejects cancellation. | [State.ts](./State.ts) |
 | [Builder Pattern](#7-builder-pattern) | How an object is assembled | Choose bread, fillings and sauces before placing a sandwich order. | [Builder.ts](./Builder.ts) |
-
-**How the patterns fit together.** A Factory chooses a query builder for a database. The Builder adds filters to a query. A Strategy decides how to price delivery, while State decides whether the order can still be changed.
+| [Singleton Pattern](#8-singleton-pattern) | Who shares one instance | Reuse the same database pool for orders and payments in one app instance. | [Singleton.ts](./Singleton.ts) |
 
 | Pattern family | Main question | Patterns in this guide |
 | --- | --- | --- |
-| Creational | How do we make an object? | Factory, Builder |
+| Creational | How do we make an object? | Factory, Builder, Singleton |
 | Structural | How do objects fit together? | Decorator |
 | Behavioural | Who does the work, and when? | Strategy, Observer, Command, State |
 
 The **client** is the code that uses a pattern. The **interface** lists the operations it can call. A **concrete implementation** supplies the code that does the work.
+
+## How to answer a design question
+
+Start with the requirement. Then explain what changes, who makes the decision and one downside of your design.
+
+> “Standard and express shipping use different formulas. I’d give the calculator a pricing rule so checkout can choose one. If the only difference were a flat fee, I’d use a price table.”
+
+**What if the interviewer changes the requirement?**
+
+| Requirement | Choice | Why |
+| --- | --- | --- |
+| Choose express **or** standard shipping | Strategy | Pick one pricing rule. |
+| Add insurance **and** gift wrap | Decorator | Each extra builds on the previous price. |
+| Allow cancellation only before shipping | State | The order's history determines what it can do. |
+| Save a cancellation request to run later | Command | Store the action and its inputs. |
+| Tell billing and support after cancellation | Observer | Several listeners react to a completed action. |
+| Choose a PDF or CSV receipt exporter | Factory | Select which object to create. |
+| Assemble a receipt with optional sections | Builder | Collect choices before producing the result. |
+| Share one printer queue within the app | Singleton | All callers need the same queue. |
+
+These choices can work together. A queued **Command** asks an order to cancel. Its **State** checks whether that is allowed. On success, **Observers** receive the cancellation event.
 
 ---
 
@@ -30,7 +50,7 @@ The **client** is the code that uses a pattern. The **interface** lists the oper
 
 ### Core idea
 
-**Strategy lets you choose between different ways of doing the same job.** The caller picks a method and the object uses it.
+**Strategy lets you choose between different ways of doing the same job.** Checkout chooses a pricing rule. The calculator calls that rule.
 
 **Analogy.** A maps app offers walking, cycling and driving. Your destination stays the same. Each choice gives you a different route.
 
@@ -46,7 +66,7 @@ The **client** is the code that uses a pattern. The **interface** lists the oper
 | `calculate(2)` | Express | ₹100 + 2 × ₹10 = ₹120 |
 | `calculate(2)` | Free | ₹0 |
 
-The calculator checks that the weight is valid. Every shipping option then gets the same input. Adding drone shipping means supplying another formula and making it available for selection.
+The calculator rejects negative or non-finite weights before calling any rule. Even free shipping rejects an invalid weight.
 
 #### Who does what?
 
@@ -110,7 +130,7 @@ console.log(checkout.pay(500));          // Card: charged 510
 
 Use Strategy for independently changing algorithms such as pricing, routing and validation. If two variants only differ by a constant, a small configuration table is easier to read.
 
-**Where does the choice go?** A registry can map a request value to an algorithm. The caller still has to choose a valid option. If a strategy needs its own settings, pass those when building it so other strategies can keep a simple method signature.
+**Where does the choice go? Map the user’s selection to a strategy at checkout. Pass any special settings, such as an express surcharge, to that strategy’s constructor. Every rule can still accept just the weight.
 
 | Question | Strategy | Template Method |
 | --- | --- | --- |
@@ -134,11 +154,14 @@ For one calculation, a function such as `type PriceRule = (weight: number) => nu
 
 **1. Strategy or State?** In Strategy the caller picks a way to do the job. In State the previous action can change how the next call behaves.
 
-**2. How does it support OCP and DIP?** The calculator depends on a pricing contract. A new formula can implement that contract without changing the calculator.
+**2. What changes if we add drone shipping?**
+
+- **Open/Closed Principle (OCP).** Add a `DroneShipping` class and a checkout option. The calculator stays the same.
+- **Dependency Inversion Principle (DIP).** The calculator asks for a `ShippingStrategy`. It never has to construct `DroneShipping` itself.
 
 **3. Strategy or Template Method?** Strategy delegates an algorithm to another object. Template Method keeps the steps in a base class and lets subclasses customise particular steps.
 
-**4. Where does selection happen?** At the application boundary, often through a registry keyed by the user's choice. The pricing code stays independent of the selection rule.
+**4. Does Strategy remove every `if`?** No. Checkout can still use a switch or lookup table to select the rule. The calculator no longer branches on shipping type.
 
 **5. What does it cost?** More objects or functions to wire together. If only one variant needs extra data, pass that configuration when constructing it.
 
@@ -223,7 +246,7 @@ Use it for optional, stackable features such as toppings, logging or timing. A s
 
 **Why it scales.** With n independent yes/no options you can have 2ⁿ combinations. A wrapper per option gives n reusable layers. You can also repeat a layer or combine it with another base coffee.
 
-**Trade-off.** The client sees the shared contract. If it repeatedly needs the original object's special methods or must unwrap five layers to debug a price, reconsider the boundary.
+**Trade-off.** The client sees the shared contract. If it repeatedly needs the original object's special methods or must unwrap five layers to debug a price, a simpler design may be easier to maintain.
 
 **Does order matter?** Flat toppings give the same total in either order. A percentage fee works differently.
 
@@ -249,15 +272,17 @@ Use it for optional, stackable features such as toppings, logging or timing. A s
 
 | Pattern | Interface | Intent |
 | --- | --- | --- |
-| **Decorator** | Same interface as wrapped object | Adds extra behaviour/responsibilities and is stacked by the client |
-| **Proxy** | Same interface as wrapped object | Controls access (lazy loading, auth, rate limiting, caching) and often manages the target's lifecycle |
-| **Adapter** | Different (target) interface | Translates an incompatible interface into the one the client expects |
+| **Decorator** | Same interface as wrapped object | Adds a feature, such as timing a call |
+| **Proxy** | Same interface as wrapped object | Controls access, for example by checking permissions or loading a service on demand |
+| **Adapter** | Interface the client needs | Translates calls, such as `pay()` into a vendor’s `chargeCard()` |
 
 **3. Does order matter?** Yes. `AddSugar(AddMilk(...))` appends milk first. Changing the nesting changes which result the next layer sees.
 
-**4. What are the downsides?** Deep wrapper chains are harder to debug. A wide interface also needs more forwarding methods.
+**4. Why does `AddMilk` both implement `Coffee` and hold a `Coffee`?** It implements `Coffee` so the next topping can wrap it. It holds a `Coffee` so it can ask for the price so far.
 
-**5. Where else does it appear?** Buffered readers, retry wrappers and the [audited report service](../SOLID/OpenClosedPrinciple.ts).
+**5. What are the downsides?** Deep wrapper chains are harder to debug. A wide interface also needs more forwarding methods.
+
+**6. Where else does it appear?** Buffered readers, retry wrappers and the [audited report service](../SOLID/OpenClosedPrinciple.ts).
 
 > **Remember** — Keep the interface, add a layer.
 
@@ -375,17 +400,17 @@ Use a function for simple creation. A `Record` works for a fixed union. A `Map` 
 
 | Variant | How it works | When to use |
 | --- | --- | --- |
-| **Simple Factory** | A single function or class method (`create(type)`) that selects and returns a concrete implementation | Most everyday cases (e.g., `ExporterFactory.create(format)`) when one lookup covers creation |
-| **Factory Method** | A base class defines a creation method that subclasses override to decide which product to instantiate | Frameworks where a base workflow stays fixed and subclasses plug in the object it creates |
-| **Abstract Factory** | An interface defining multiple creation methods for a **family** of related products that must be used together | UI themes (`LightFactory` / `DarkFactory` creating matching button + input + modal) or DB driver families |
+| **Simple Factory** | One function chooses a product by key | Pick an exporter from a format string |
+| **Factory Method** | A base workflow calls a creation method that subclasses override | A CSV job supplies the exporter for a shared report workflow |
+| **Abstract Factory** | One factory creates several related products | A dark theme creates a matching button, menu and modal |
 
 **2. Factory or Strategy?** A factory creates the exporter. The exporter supplies the algorithm that turns rows into a string.
 
-**3. How do you keep creation extensible?** Register creators outside `create()`. A new product changes registration while the lookup stays the same.
+**3. How would you add PDF?** Implement `PdfExporter` and call `factory.register("pdf", () => new PdfExporter())` during setup. The lookup in `create()` stays the same.
 
 **4. Why centralise construction?** If building an exporter starts requiring configuration, update its creator instead of every caller.
 
-**5. What does it cost?** More indirection and a choice about where to pass configuration. A creator can capture its own dependencies.
+**5. What does it cost?** To find out how CSV is built, you now have to look up its registration. Keep registrations together and give each creator the settings it needs.
 
 > **Remember** — A factory answers “Which object should I build?”
 
@@ -405,7 +430,7 @@ Use a function for simple creation. A `Record` works for a fixed union. A `Map` 
 
 #### [Observer.ts](./Observer.ts)
 
-The alert fires only when the price crosses from 4,000 or below to above 4,000. The chart averages up to three recent updates. Consecutive repeats produce no event.
+For one symbol, the alert fires only when the price crosses from 4,000 or below to above 4,000. The chart averages up to three recent updates. Consecutive repeats produce no event.
 
 | Price | Alert | Moving average |
 | ---: | --- | ---: |
@@ -498,7 +523,11 @@ Use it when listeners can come and go independently. Prefer explicit calls for a
 | Where can it run? | Usually in one process | In one process or across services |
 | What delivery guarantee applies? | Depends on the callback policy | Depends on the broker and configuration |
 
-**Cost.** With n subscribers, copying the set and visiting each recipient takes O(n) time and O(n) temporary space before counting listener work. The sample recalculates a moving average over its window. A running sum and a circular buffer can make each update and average lookup O(1).
+**Does Observer make the work asynchronous?** No. This ticker calls each listener in turn. A slow chart delays the next listener even if the chart never throws.
+
+**Cost.** For n listeners, copying the list takes O(n) space and notifying everyone takes O(n) time plus their work. The chart sums its window each time it calculates the average. Keep a running sum and replace the oldest price in a circular buffer to make updates and lookups O(1).
+
+**What if I subscribe twice?** This ticker stores each observer object once. The second call returns a cleanup function that does nothing. Only the first subscription owns removal.
 
 **How does a listener leave?** `subscribe()` returns an unsubscribe function. Calling it twice should have the same effect as calling it once. This is called *idempotence*. An old unsubscribe function must leave a newer subscription alone.
 
@@ -636,7 +665,7 @@ console.log(doc.text); // Hello
 
 ### Design choices
 
-Use it for undo, delayed actions, retries or grouping operations into a macro. A direct call is simpler for a one-off action. Some effects, such as sending a message, cannot be undone.
+Use it for undo, delayed actions, retries or grouping operations into a macro. A direct call is simpler for a one-off action. Undo is optional. A print job can be a command even if you cannot take back the printed page.
 
 **Command vs Memento.** Deleting a sentence can store its position and removed text. Restoring a complex drawing may be easier with a snapshot. A long-running editor can combine small edits with occasional snapshots.
 
@@ -644,12 +673,12 @@ Use it for undo, delayed actions, retries or grouping operations into a macro. A
 
 ```text
 Execute   A ───▶ B ───▶ C fails
-Rollback  undo A ◀──── undo B
+Rollback  undo B ──▶ undo A
 ```
 
 If C changes the document and then throws, C must clean up its own partial change. The macro only knows that A and B finished successfully.
 
-For a queued job, use a request ID when running it twice would cause a duplicate action. Some effects, such as sending an email, can only be followed by a correction.
+**Is retrying a command safe?** A worker might send an email and crash before marking the job complete. Reuse the same request ID on retry and have the email service ignore IDs it already processed. An ID alone cannot prevent duplicates.
 
 #### TypeScript, Node and React notes
 
@@ -728,6 +757,8 @@ Paid + ship(trackingId)
                          ├─ First or second failure → stay Shipped
                          └─ Third failure → refund and enter Returned
 ```
+
+**Where are the invalid actions handled?** `BaseOrderState` rejects every action by default. `Paid` overrides `ship()` and `cancel()`. A second `pay()` still reaches the default error, so it cannot overwrite the original payment.
 
 Delivered, Returned and Cancelled are **terminal states** in this exercise. They accept no further lifecycle actions.
 
@@ -819,7 +850,8 @@ Choose State when several actions branch on the same status and each status has 
 
 #### TypeScript, Node and React notes
 
-With concurrent requests, update only if the stored status still matches the expected old value. In React, one status in a reducer can prevent contradictory flags.
+- **Node.** Two drivers might report a failure at the same time. Both can read `Shipped` and a count of one. Checking the status alone can lose an update because the second failure also leaves the status at `Shipped`. Save only if the record version still matches, then reload and recheck on conflict.
+- **React.** A single status in a reducer prevents contradictory flags like `isDelivered` and `isCancelled` both being true.
 
 ### What I Got Wrong the First Time
 
@@ -894,7 +926,7 @@ The first query keeps its original filter. The builder remembers the age filter 
 <details>
 <summary>Replace a long list of HTTP request arguments with named steps</summary>
 
-A long list of positional arguments makes it hard to tell what each value means. You may have to pass `undefined` just to reach a later option. This is often called the **telescoping constructor** problem.
+A long list of positional arguments makes it hard to tell what each value means. You may have to pass `undefined` just to reach a later option. Adding a separate constructor overload for each longer list of options leads to **telescoping constructors**.
 
 ```text
 new HttpRequest("/users", "POST", undefined, '{"a":1}', 5000)
@@ -962,7 +994,9 @@ The builder copies the headers so later edits stay separate. The SQL example goe
 | Choices arrive gradually or depend on earlier choices | Builder | Add filters only when a user selects them |
 | A common sequence repeats | A preset function or optional Director | Build the same JSON POST request for several endpoints |
 
-**When should validation happen?** Check a bad value as soon as you receive it. For example, `limit(0)` can never be valid. Check missing steps in `build()` because the caller may still supply them. A query without a table is fine halfway through construction.
+**Is every chain of calls a Builder?** Chaining just means you can write one call after another. Here the builder collects choices and produces a separate `Query`. A builder could return `void` from each setup step and still do that job.
+
+**When should validation happen?** Check a bad value as soon as you receive it. For example, `limit(0)` can never be valid. Check missing steps in `build()` because the caller may still supply them. For example, `select("id")` is fine on its own. Calling `build()` next fails until you add `from("users")`.
 
 #### TypeScript, Node and React notes
 
@@ -992,3 +1026,117 @@ The builder copies the headers so later edits stay separate. The SQL example goe
 **6. Why doesn't `req.query.sort as "ASC" | "DESC"` validate the input?** The assertion changes what TypeScript believes. The runtime value stays the same. Check that it equals `"ASC"` or `"DESC"` before using it. The existing `orderBy()` method does this.
 
 > **Remember** — The builder keeps the choices. The product captures them at the moment you call `build()`.
+
+---
+
+## 8. Singleton Pattern
+
+### Core idea
+
+**Singleton gives callers one shared instance and a common way to get it.** First decide who needs to share it. In this exercise, everyone using the same `Database` class gets the same object until a test calls `reset()`.
+
+**Analogy.** An office has one printer queue. Everyone sends jobs to it. If the printer is starting up, the next person waits for the same startup to finish.
+
+### How it works
+
+**What if three requests arrive before the database connects?** If we save only the finished database, all three can see an empty cache and start three connections. Save the work in progress as well.
+
+In [Singleton.ts](./Singleton.ts), `configure(connector)` tells the class how to connect. The first `getInstance()` starts the work. This is **lazy initialisation**.
+
+```text
+Caller A ── starts connection ──┐
+Caller B ── joins it ───────────┼── one pending attempt
+Caller C ── joins it ───────────┘        │
+                                        ├─ success → all get the same Database
+                                        └─ failure → all get the same error
+```
+
+| What exists when `getInstance()` runs? | What happens? |
+| --- | --- |
+| A ready `instance` | Return it. No connection work. |
+| A `pending` attempt | Wait for that attempt. |
+| Only a `connector` | Save a pending promise and run the connector once. |
+| Nothing configured | Reject with `Database not configured`. |
+
+**Why use `Promise.resolve().then(this.connector)`?** The callback runs after `pending` has been assigned. A synchronous throw and a rejected promise both reach callers as rejections. Marking `getInstance()` as `async` also turns the missing-configuration error into a rejection.
+
+**Why clear `pending` in `finally()`?** Once the attempt ends, nobody needs to wait on it. On success, `instance` is ready. On failure, the connector remains available for another try.
+
+```text
+A and B call together  → attempt 1 fails → both see "Connection failed"
+C calls later          → attempt 2 works → C gets connection 102
+D calls later          → reuse 102       → still only two attempts
+```
+
+### TypeScript example
+
+<details>
+<summary>Start with a synchronous Config before adding promises</summary>
+
+If each module creates its own `new Config()`, setting the region in one map leaves the other map empty. The private constructor stops TypeScript callers from creating separate copies. The static field belongs to the class and holds the shared object.
+
+```ts
+class Config {
+  private static instance?: Config;
+  readonly values = new Map<string, string>();
+
+  private constructor() {}
+
+  static getInstance(): Config {
+    if (!this.instance) {
+      this.instance = new Config();
+    }
+    return this.instance;
+  }
+}
+
+const a = Config.getInstance();
+const b = Config.getInstance();
+a.values.set("region", "ap-south-1");
+
+console.log(a === b);                 // true
+console.log(b.values.get("region"));  // ap-south-1
+```
+
+`readonly` prevents replacing `values` in TypeScript. Both callers can still edit the map. This is why shared mutable settings can make tests affect each other.
+
+</details>
+
+### Design choices
+
+| Need | Simple choice |
+| --- | --- |
+| Always use the same logger | Export `const logger = new Logger()` from a module. This creates it when the module runs. |
+| Connect only if a feature is used | Create the resource on first use and share the pending attempt. |
+| Share a dependency but swap it in tests | Create it once at startup and pass it into each service. Tests can pass a fake. |
+| Store a user's cart | Keep it per user or request. A shared cart could expose another user's data. |
+
+In a real app, the shared resource is often a **connection pool**. One pool can manage several connections. Creating a new pool for every request can exhaust the database's connection limit.
+
+#### TypeScript, Node and React notes
+
+- **TypeScript.** `private` checks access at compile time. A class is useful here because it controls configuration and retries.
+- **Node.** Imports of the same cached module share its exports. Separate package copies, workers, processes and containers can each have their own instance.
+- **Development.** Hot reload can rerun module setup. Some apps keep a database client on `globalThis` during development to avoid opening extra pools.
+- **React and server rendering.** Create user-specific state per request and pass it through a provider. A provider that reads the same global store still shares that store.
+
+### What I Got Wrong the First Time
+
+- **Checking promise identity.** An `async` method can return different promises that resolve to the same object. Compare the awaited databases and count connector calls.
+- **Caching a failure.** Keeping a rejected promise would make every retry fail immediately. Clear it when the attempt ends.
+- **Changing configuration mid-connection.** This exercise allows replacement before connecting or after failure. It rejects changes while connecting or after success.
+- **Resetting a live resource.** `reset()` clears references for tests. It assumes no attempt is running. A real pool also needs a shutdown step to close connections.
+
+### Interview Questions & Answers
+
+**1. How do you implement Singleton in TypeScript?** Make construction private, store the instance in a static field and expose `getInstance()`. For simple shared objects, exporting one instance from a module is enough.
+
+**2. Can two calls race in Node?** Yes. In one worker, a synchronous check and assignment can finish before the next request runs. An `await` between them gives another request time to start its own connection. Save the pending promise before waiting.
+
+**3. Why do people call Singleton an anti-pattern?** A service that calls `Database.getInstance()` internally hides its dependency. Tests inherit shared state and struggle to substitute a fake. Passing the database into the constructor makes the dependency visible.
+
+**4. Singleton or static methods?** A singleton is an object you can pass around and use through an interface. Static methods live on the class. A stateless helper such as a unit converter may need only a function.
+
+**5. Does it guarantee one instance across services?** No. If only one worker may process a particular job, coordinate through a shared system, for example by atomically claiming the job in a database.
+
+> **Remember** — Share the finished object. If creation takes time, share the attempt too.
