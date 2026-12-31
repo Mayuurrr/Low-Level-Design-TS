@@ -22,7 +22,7 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | --- | --- | --- |
 | 1. [OOPS](./OOPS/NOTES.md) | Done (5 of 5) | Abstraction, Encapsulation, Inheritance, Polymorphism, Composition vs Inheritance |
 | 2. [SOLID](./SOLID/NOTES.md) | Done (5 of 5) | SRP, OCP, LSP, ISP, DIP |
-| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State, Builder, Singleton |
+| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State, Builder, Singleton, Adapter |
 | 4. PROBLEMS | Planned | Classic machine-coding / LLD problems |
 
 ---
@@ -95,7 +95,8 @@ Low-Level-Design-TS/
 │   ├── Command.ts
 │   ├── State.ts
 │   ├── Builder.ts
-│   └── Singleton.ts
+│   ├── Singleton.ts
+│   └── Adapter.ts
 └── PROBLEMS/                 # Upcoming
 ```
 
@@ -132,6 +133,7 @@ Low-Level-Design-TS/
 | 6 | [State](./design-patterns/NOTES.md#6-state-pattern) | Delegate actions to the current state so each state defines its own behaviour and transitions | [State.ts](./design-patterns/State.ts) |
 | 7 | [Builder](./design-patterns/NOTES.md#7-builder-pattern) | Assemble a query step by step and return an immutable snapshot with `build()` | [Builder.ts](./design-patterns/Builder.ts) |
 | 8 | [Singleton](./design-patterns/NOTES.md#8-singleton-pattern) | Share one database instance, including the first connection attempt | [Singleton.ts](./design-patterns/Singleton.ts) |
+| 9 | [Adapter](./design-patterns/NOTES.md#9-adapter-pattern) | Let checkout use two payment SDKs through one `charge()` method | [Adapter.ts](./design-patterns/Adapter.ts) |
 
 ### 4. PROBLEMS *(Planned)*
 - End-to-end machine-coding & LLD case studies.

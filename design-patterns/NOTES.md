@@ -14,11 +14,12 @@ Imagine a food-delivery app. Read the middle columns first, then try naming the 
 | [State Pattern](#6-state-pattern) | Which actions are allowed now | Cancelling a paid order triggers a refund. A delivered order rejects cancellation. | [State.ts](./State.ts) |
 | [Builder Pattern](#7-builder-pattern) | How an object is assembled | Choose bread, fillings and sauces before placing a sandwich order. | [Builder.ts](./Builder.ts) |
 | [Singleton Pattern](#8-singleton-pattern) | Who shares one instance | Reuse the same database pool for orders and payments in one app instance. | [Singleton.ts](./Singleton.ts) |
+| [Adapter Pattern](#9-adapter-pattern) | How to use an incompatible API | Charge an order through a provider that expects paise instead of rupees. | [Adapter.ts](./Adapter.ts) |
 
 | Pattern family | Main question | Patterns in this guide |
 | --- | --- | --- |
 | Creational | How do we make an object? | Factory, Builder, Singleton |
-| Structural | How do objects fit together? | Decorator |
+| Structural | How do objects fit together? | Decorator, Adapter |
 | Behavioural | Who does the work, and when? | Strategy, Observer, Command, State |
 
 The **client** is the code that uses a pattern. The **interface** lists the operations it can call. A **concrete implementation** supplies the code that does the work.
@@ -41,6 +42,7 @@ Start with the requirement. Then explain what changes, who makes the decision an
 | Choose a PDF or CSV receipt exporter | Factory | Select which object to create. |
 | Assemble a receipt with optional sections | Builder | Collect choices before producing the result. |
 | Share one printer queue within the app | Singleton | All callers need the same queue. |
+| Connect checkout to a new payment SDK | Adapter | Translate the existing `charge()` call into the SDK’s format. |
 
 These choices can work together. A queued **Command** asks an order to cancel. Its **State** checks whether that is allowed. On success, **Observers** receive the cancellation event.
 
@@ -1140,3 +1142,145 @@ In a real app, the shared resource is often a **connection pool**. One pool can 
 **5. Does it guarantee one instance across services?** No. If only one worker may process a particular job, coordinate through a shared system, for example by atomically claiming the job in a database.
 
 > **Remember** — Share the finished object. If creation takes time, share the attempt too.
+
+---
+
+## 9. Adapter Pattern
+
+### Core idea
+
+**Adapter lets you use an existing service through the interface your code expects.** It translates the request on the way in and the result on the way back.
+
+**Analogy.** Your charger has a two-pin plug and the hotel has a three-pin socket. A travel adapter fits between them. You keep the same charger and the hotel keeps the same socket.
+
+### How it works
+
+**What if checkout charges ₹19.99 but the new payment provider expects integer paise?** Keep checkout working in rupees. Put the conversion in the adapter for that provider.
+
+In [Adapter.ts](./Adapter.ts), checkout calls `charge("ORD1", 19.99)`. The app chooses one adapter when it creates `CheckoutService`.
+
+```text
+CheckoutService
+      │
+      ▼
+PaymentGateway.charge("ORD1", 19.99)
+      │
+      ├─ LegacyPayAdapter → makePayment(1999, "ORD1")
+      │                     returns { code: 0, txn: "LP-ORD1-1999" }
+      │
+      └─ SwiftPayAdapter  → pay({ reference: "ORD1",
+                                  amount: { value: 19.99, currency: "INR" } })
+                            resolves to { status: "SUCCESS", id: "SP-ORD1" }
+```
+
+Only one branch runs per checkout. Both adapters return the same success shape, `{ ok: true, transactionId }`. Checkout can print the receipt without knowing whether the ID came from `txn` or `id`.
+
+| Interview term | In this example | Job |
+| --- | --- | --- |
+| Client | `CheckoutService` | Calls `charge()` |
+| Target | `PaymentGateway` | Defines the contract checkout expects |
+| Adapter | `LegacyPayAdapter` or `SwiftPayAdapter` | Implements the target and translates both ways |
+| Adaptee | `LegacyPaySdk` or `SwiftPaySdk` | Provides the existing payment operation |
+
+**Who handles a failure?**
+
+| Situation | What happens |
+| --- | --- |
+| Blank order ID, zero, negative, `NaN` or infinite amount | Checkout rejects before calling a gateway. |
+| LegacyPay returns code 1 or SwiftPay returns `FAILED` | The adapter returns `{ ok: false, error }` using `msg` or `reason`, with `"Unknown error"` as the fallback. |
+| LegacyPay reports success without `txn` | The adapter returns a failure with `"Missing transaction id"`. |
+| An SDK throws or rejects | The adapter uses the `Error` message or `"Unknown error"` for other thrown values. |
+
+For this exercise, `checkout()` rejects invalid input. A provider failure is a normal result, so checkout resolves to a message such as `Failed ORD4: Insufficient funds`.
+
+### TypeScript example
+
+<details>
+<summary>Keep a logging vendor’s field names out of the signup service</summary>
+
+**Before.** Every caller writes `cloud.send({ severity: 3, body: message, ts: Date.now() })`. Each one has to know that this vendor uses `3` for an info message.
+
+**With Adapter.** Signup calls `info(message)`. Only the adapter knows how to build the vendor's log entry.
+
+```ts
+interface Logger {
+  info(message: string): void;
+}
+
+class CloudLogger {
+  send(entry: { severity: number; body: string; ts: number }) {
+    console.log(entry.body);
+  }
+}
+
+class CloudLoggerAdapter implements Logger {
+  private readonly cloud: CloudLogger;
+
+  constructor(cloud: CloudLogger) {
+    this.cloud = cloud;
+  }
+
+  info(message: string): void {
+    this.cloud.send({ severity: 3, body: message, ts: Date.now() });
+  }
+}
+
+class SignupService {
+  private readonly logger: Logger;
+
+  constructor(logger: Logger) {
+    this.logger = logger;
+  }
+
+  signup(email: string): void {
+    this.logger.info(`signup ${email}`);
+  }
+}
+
+const logger = new CloudLoggerAdapter(new CloudLogger());
+new SignupService(logger).signup("a@b.com"); // signup a@b.com
+```
+
+</details>
+
+### Design choices
+
+Use an adapter when a vendor, partner API or legacy class does the job but speaks a different format. If you control both sides, first see whether you can agree on one interface. Each extra adapter adds a mapping to maintain and test.
+
+**Where should a rule live?** Ask whether it would still apply if you changed providers.
+
+- **Checkout** checks the order ID and amount once. A discount policy would also belong in the application.
+- **Adapter** converts rupees to paise only for LegacyPay. It also translates provider-specific errors.
+- **Application setup** chooses the gateway and passes it into checkout. This is dependency inversion in practice. Checkout depends on its own `PaymentGateway` contract.
+
+#### TypeScript, Node and React notes
+
+- **TypeScript.** A matching object can satisfy an interface without `implements`. Check the meaning too. Rupees and paise are both `number`.
+- **Node.** A function can adapt an API. `util.promisify` converts an error-first callback API into a promise API. Similarly, `serverless-http` can adapt an Express app to a Lambda handler.
+- **React.** Map an API field such as `full_name` to `displayName` in one place. If the API renames it, update the mapping once.
+
+### What I Got Wrong the First Time
+
+- **Dropping a paise.** JavaScript can represent `19.99 * 100` as `1998.9999999999998`. Truncating gives 1998. With at most two decimal places, `Math.round` gives the expected 1999.
+- **Missing an async failure.** Await `swiftPaySdk.pay()` inside the `try` block so the local `catch` handles a rejected promise.
+- **Trusting a success flag alone.** A fake LegacyPay SDK returning `{ code: 0 }` lets you check the missing-ID case even though the supplied SDK always includes an ID on success.
+
+### Interview Questions & Answers
+
+**1. Adapter, Decorator or Facade?**
+
+| Pattern | Goal | Payment example |
+| --- | --- | --- |
+| Adapter | Fit an existing contract | Translate `charge()` into `makePayment()` |
+| [Decorator](#2-decorator-pattern) | Add behaviour while keeping the contract | Log how long `charge()` takes |
+| Facade | Offer a simpler entry point to several operations | Let `placeOrder()` reserve stock, collect payment and arrange shipping |
+
+**2. Object adapter or class adapter?** An object adapter holds the SDK and delegates to it. A class adapter extends the SDK and implements the target. Composition makes it easy to pass in a fake SDK for a test.
+
+**3. Is this also Strategy?** The adapters are interchangeable at checkout. [Strategy](#1-strategy-pattern) explains the choice between implementations. Adapter explains how each incompatible SDK fits the same contract.
+
+**4. How would you add a third provider?** Implement `PaymentGateway`, translate its inputs, results and errors, then pass the new adapter to checkout. No provider switch is needed in `CheckoutService`.
+
+**5. How would you test it?** Give checkout a fake gateway and verify that invalid input makes zero calls. Then give each adapter a fake SDK. Check that ₹19.99 arrives as 1999 paise or 19.99 rupees, and that both a thrown error and a rejected promise produce a failure result.
+
+> **Remember** — Checkout speaks one language. Each adapter translates for one provider.
