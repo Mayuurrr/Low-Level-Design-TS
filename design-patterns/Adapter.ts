@@ -65,6 +65,10 @@ interface PaymentGateway {
   charge(orderId: string, amountInRupees: number): Promise<PaymentResult>;
 }
 
+function paymentFailure(error: unknown): PaymentResult {
+  return { ok: false, error: error instanceof Error ? error.message : "Unknown error" };
+}
+
 class LegacyPayAdapter implements PaymentGateway {
   private readonly legacyPaySdk: LegacyPaySdk;
 
@@ -76,11 +80,11 @@ class LegacyPayAdapter implements PaymentGateway {
     try {
       const amountInPaise = Math.round(amountInRupees * 100);
       const res = this.legacyPaySdk.makePayment(amountInPaise, orderId);
-      if (res.code === 1) return { ok: false, error: res.msg ?? "Unknown error" };
+      if (res.code !== 0) return { ok: false, error: res.msg ?? "Unknown error" };
       if (!res.txn) return { ok: false, error: "Missing transaction id" };
       return { ok: true, transactionId: res.txn };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : "Unknown error" };
+      return paymentFailure(error);
     }
   }
 }
@@ -98,10 +102,10 @@ class SwiftPayAdapter implements PaymentGateway {
         reference: orderId,
         amount: { value: amountInRupees, currency: "INR" }
       });
-      if (res.status === "FAILED") return { ok: false, error: res.reason ?? "Unknown error" };
+      if (res.status !== "SUCCESS") return { ok: false, error: res.reason ?? "Unknown error" };
       return { ok: true, transactionId: res.id };
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : "Unknown error" };
+      return paymentFailure(error);
     }
   }
 }

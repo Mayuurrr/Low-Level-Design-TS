@@ -1,6 +1,6 @@
 # Low-Level Design (LLD) in TypeScript
 
-A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&As, and runnable **TypeScript** examples covering OOP fundamentals, SOLID principles, design patterns, and real-world design problems.
+Start with one of the [21 TypeScript examples](#contents). Read its core idea, predict the answer to the short question, then expand the answer and run the example. The longer explanations and interview questions are there for revision.
 
 ---
 
@@ -22,7 +22,7 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | --- | --- | --- |
 | 1. [OOPS](./OOPS/NOTES.md) | Done (5 of 5) | Abstraction, Encapsulation, Inheritance, Polymorphism, Composition vs Inheritance |
 | 2. [SOLID](./SOLID/NOTES.md) | Done (5 of 5) | SRP, OCP, LSP, ISP, DIP |
-| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State, Builder, Singleton, Adapter, Facade, Template Method (theory) |
+| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State, Builder, Singleton, Adapter, Facade, Template Method |
 | 4. PROBLEMS | Planned | Classic machine-coding / LLD problems |
 
 ---
@@ -98,7 +98,7 @@ Low-Level-Design-TS/
 │   ├── Singleton.ts
 │   ├── Adapter.ts
 │   ├── Facade.ts
-│   └── TemplateMethod.ts    # Exercise prompt only
+│   └── TemplateMethod.ts    # CSV and JSON user import
 └── PROBLEMS/                 # Upcoming
 ```
 
@@ -137,7 +137,7 @@ Low-Level-Design-TS/
 | 8 | [Singleton](./design-patterns/NOTES.md#8-singleton-pattern) | Share one database instance, including the first connection attempt | [Singleton.ts](./design-patterns/Singleton.ts) |
 | 9 | [Adapter](./design-patterns/NOTES.md#9-adapter-pattern) | Let checkout use two payment SDKs through one `charge()` method | [Adapter.ts](./design-patterns/Adapter.ts) |
 | 10 | [Facade](./design-patterns/NOTES.md#10-facade-pattern) | Place an order through one call that coordinates stock, payment, shipping and notification | [Facade.ts](./design-patterns/Facade.ts) |
-| 11 | [Template Method](./design-patterns/NOTES.md#11-template-method-pattern) | Keep the steps in order and let subclasses fill in the differences | [Exercise only](./design-patterns/TemplateMethod.ts) |
+| 11 | [Template Method](./design-patterns/NOTES.md#11-template-method-pattern) | Keep the steps in order and let subclasses fill in the differences | [TemplateMethod.ts](./design-patterns/TemplateMethod.ts) |
 
 ### 4. PROBLEMS *(Planned)*
 - End-to-end machine-coding & LLD case studies.
@@ -166,7 +166,7 @@ or separately:
 
 ```bash
 npm run typecheck  # strict TypeScript across the whole repo
-npm test           # runs every example file
+npm test           # runs all 21 examples, including the CSV and JSON importer
 ```
 
 ### Option 2: Run one file directly (Node.js v22.18+)

@@ -16,7 +16,7 @@
 | Share a database pool within one app instance | [Singleton](#8-singleton-pattern) | Give callers the same object. | [Singleton.ts](./Singleton.ts) |
 | Use a new payment provider that expects paise | [Adapter](#9-adapter-pattern) | Translate between two interfaces. | [Adapter.ts](./Adapter.ts) |
 | Let the website and support team place orders the same way | [Facade](#10-facade-pattern) | Put several calls behind one operation. | [Facade.ts](./Facade.ts) |
-| Make tea and coffee in the same sequence | [Template Method](#11-template-method-pattern) | Fix the order and vary selected steps. | [Exercise only](./TemplateMethod.ts) |
+| Import CSV and JSON through the same steps | [Template Method](#11-template-method-pattern) | Fix the order and vary selected steps. | [TemplateMethod.ts](./TemplateMethod.ts) |
 
 | Pattern family | Main question | Patterns in this guide |
 | --- | --- | --- |
@@ -53,6 +53,15 @@ If cancellation always runs immediately and you never store or undo the request,
 ### Core idea
 
 **Strategy lets you choose between different ways of doing the same job.** Checkout chooses a pricing rule. The calculator calls that rule.
+
+<details>
+<summary>Try it first · What should express delivery cost for 3 kg? Who knows the formula?</summary>
+
+The express strategy calculates 100 + 10 × 3 = 130. Switching to free shipping changes the result to 0 without changing the calculator.
+
+[Read the example](./Strategy.ts)
+
+</details>
 
 **Analogy.** A maps app offers walking, cycling and driving. Your destination stays the same. Each choice gives you a different route.
 
@@ -178,6 +187,15 @@ If many requests share one calculator, changing its strategy for each request ca
 
 **Decorator adds a feature by wrapping an object.** The wrapper supports the same operations, so you can wrap it again.
 
+<details>
+<summary>Try it first · Does adding milk twice replace the first serving?</summary>
+
+Each wrapper adds its own charge. The demo starts at 100 and adds 20 twice, so the total is 140. The description should mention milk twice.
+
+[Read the example](./Decorator.ts)
+
+</details>
+
 **Analogy.** Start with an espresso. Add milk, then sugar. The cashier can still ask for the price of a coffee, whatever you added.
 
 ### How it works
@@ -296,6 +314,15 @@ Use it for optional, stackable features such as toppings, logging or timing. A s
 ### Core idea
 
 **A factory chooses and creates an object for the caller.** You ask for `"csv"` and get an exporter ready to use.
+
+<details>
+<summary>Try it first · Who turns a format name into an exporter?</summary>
+
+The factory looks up a creator and calls it. The exporter handles the rows. This example uses a registry, so adding a format needs no subclass of the factory.
+
+[Read the example](./Factory.ts)
+
+</details>
 
 **Analogy.** You order a margherita. The kitchen picks the ingredients and equipment. You only need to know what to order.
 
@@ -429,6 +456,15 @@ A function is enough for simple creation. Use a `Record` when all keys are known
 ### Core idea
 
 **Observer lets several listeners react to one event.** The object that announces the change keeps track of who has signed up.
+
+<details>
+<summary>Try it first · A listener subscribes while a price change is being announced. Does it see this change?</summary>
+
+It starts with the next change. The ticker takes a snapshot before it calls the listeners, so new subscriptions cannot extend the current round.
+
+[Read the example](./Observer.ts)
+
+</details>
 
 **Analogy.** When a restaurant marks an order ready, the customer gets an alert and the rider sees a new pickup. The kitchen announces the change once.
 
@@ -579,6 +615,15 @@ Use it when listeners can come and go independently. Prefer explicit calls for a
 
 **Command packages an action with the information needed to run it.** “Delete the first six characters of this document” becomes an object you can save, run or undo.
 
+<details>
+<summary>Try it first · Why must a delete command remember the removed text?</summary>
+
+A position and a length tell you what to remove. Undo needs the actual characters to insert at that position. A macro undoes completed commands in reverse order.
+
+[Read the example](./Command.ts)
+
+</details>
+
 **Analogy.** A waiter writes a kitchen ticket with the dish and instructions. The kitchen can read the ticket and prepare the dish later.
 
 ### How it works
@@ -722,6 +767,15 @@ A closure works for a local command. For a persisted job, store plain data and r
 ### Core idea
 
 **State lets the current status decide what an action does.** Calling `cancel()` on a paid order triggers a refund. Calling it after delivery fails.
+
+<details>
+<summary>Try it first · Two orders are shipped. One delivery fails twice. What should the other order remember?</summary>
+
+Zero failures. The order holds its own attempt count. The state only decides what to do when a delivery fails.
+
+[Read the example](./State.ts)
+
+</details>
 
 **Analogy.** Push a locked turnstile and it blocks you. Pay, push again and it lets you through. Once you pass, the gate locks again.
 
@@ -898,6 +952,15 @@ In this example, `Paid` knows that shipping leads to `Shipped`. That keeps the r
 
 **Builder collects choices one step at a time.** Think of the builder as a draft. `build()` checks the draft and returns the finished object.
 
+<details>
+<summary>Try it first · If you add a filter after building the first query, do its parameters change?</summary>
+
+The first query keeps its original SQL and values. Each build creates a new parameter array, then freezes both the array and the result.
+
+[Read the example](./Builder.ts)
+
+</details>
+
 **Analogy.** At a sandwich counter, you choose bread, filling and sauce. You can skip the sauce. Changing your next order won’t change the sandwich you already received.
 
 ### How it works
@@ -1055,6 +1118,15 @@ The builder copies the headers so later edits stay separate. The SQL example goe
 
 **Singleton gives callers one shared object and one way to get it.** Here, every caller using the same `Database` class gets the same database until a test calls `reset()`.
 
+<details>
+<summary>Try it first · Three calls arrive before the first connection opens. How many attempts run?</summary>
+
+One. All three callers wait for the pending attempt. If it fails, they get the same error and the next call can retry. A test reset clears the shared connection, so old references can see a later connection.
+
+[Read the example](./Singleton.ts)
+
+</details>
+
 **Analogy.** An office has one printer queue. Everyone sends jobs to it. If the printer is starting up, the next person waits for the same startup to finish.
 
 ### How it works
@@ -1170,6 +1242,15 @@ In a real app, the shared resource is often a **connection pool**. One pool can 
 ### Core idea
 
 **Adapter translates between two interfaces.** Checkout speaks in rupees. A payment service expects paise. The adapter converts the amount and translates the reply.
+
+<details>
+<summary>Try it first · What does each provider receive for ₹19.99? What if SwiftPay replies PENDING?</summary>
+
+LegacyPay receives 1999 paise. SwiftPay receives 19.99 INR. Only an explicit success confirms payment. An unfamiliar response leaves payment unconfirmed, even if it includes an ID.
+
+[Read the example](./Adapter.ts)
+
+</details>
 
 **Analogy.** Your charger has a two-pin plug and the hotel has a three-pin socket. A travel adapter fits between them. You keep the same charger and the hotel keeps the same socket.
 
@@ -1316,6 +1397,15 @@ Use an adapter when a vendor, partner API or legacy class does the job but speak
 
 **A facade gives callers one simple way to run a workflow.** You call `placeOrder()` once. The facade knows which services to call and in what order.
 
+<details>
+<summary>Try it first · A shop reserves one of three books and charges the card. Shipping fails. What happens next?</summary>
+
+Refund the charge, then release the book. Stock returns to three. If only email fails after shipping succeeds, the order stands and stock stays at two.
+
+[Read the example](./Facade.ts)
+
+</details>
+
 **Analogy.** Press the start button in a car. The car coordinates the battery, fuel system and starter motor. You only need to know how to start the car.
 
 ### How it works
@@ -1459,6 +1549,15 @@ Use a facade when callers repeat a workflow or need only a small part of a compl
 
 **Template Method puts the order of steps in a base class.** Subclasses fill in the steps that change. The method that calls the steps in order is the *template method*.
 
+<details>
+<summary>Try it first · The first save fails. The next row has the same email in a different case. Does JSON import retry it?</summary>
+
+Yes. The importer checks the lowercase address against successful saves only. The first failure calls `onSaveError()`. If the retry works, the report shows one saved, zero skipped and one failed.
+
+[Read the example](./TemplateMethod.ts)
+
+</details>
+
 **Analogy.** Tea and coffee both need hot water. You brew them differently, pour the drink, then add any extras. The recipe has the same order even when the drink changes.
 
 ### How it works
@@ -1521,7 +1620,7 @@ The caller runs `make()` once. Inside it, `this` is the coffee object, so `this.
 
 Use Template Method when the sequence is stable and several versions repeat it. A file importer might always open, read, process and close a file, while each format needs its own reader.
 
-**Practice question.** [User Import Pipeline](./TemplateMethod.ts) is an exercise prompt only. Which steps should CSV and JSON share?
+In the [User Import Pipeline](./TemplateMethod.ts), CSV supplies the parser and prints the final count. JSON supplies its own parser, lowercases emails and reports failed saves. Both use the same validation and retry rules.
 
 ```text
 importUsers(raw)
@@ -1530,7 +1629,7 @@ importUsers(raw)
   │    ├─ Validate and trim     Shared rule
   │    ├─ Transform             JSON lowercases the email
   │    ├─ Check for duplicates  Compare the transformed email
-  │    └─ Save                  Remember the email only on success
+  │    └─ Save                  Remember successful emails. Call onSaveError on failure.
   └─ afterImport(report)        CSV prints the saved count
 ```
 

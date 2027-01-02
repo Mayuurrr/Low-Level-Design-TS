@@ -20,7 +20,7 @@
  *   - A valid record is an object with string name and email fields.
  *     After trimming both, name must be non-empty and email must contain @.
  *   - By default, transform(user: User): User returns the user unchanged
- *     and afterImport(report: ImportReport): void does nothing.
+ *     and afterImport(report: Readonly<ImportReport>): void does nothing.
  *
  * Subclasses:
  *   - CsvUserImporter requires the exact header name,email. Handle CRLF
@@ -94,7 +94,7 @@ abstract class UserImporter {
       report.saved++;
     }
 
-    this.afterImport(report);
+    this.afterImport({ ...report });
     return report;
   }
 
@@ -115,7 +115,7 @@ abstract class UserImporter {
     return user;
   }
 
-  protected afterImport(_report: ImportReport): void {}
+  protected afterImport(_report: Readonly<ImportReport>): void {}
 
   protected onSaveError(_user: User, _error: unknown): void {}
 }
@@ -135,7 +135,7 @@ class CsvUserImporter extends UserImporter {
     return records;
   }
 
-  protected override afterImport(report: ImportReport): void {
+  protected override afterImport(report: Readonly<ImportReport>): void {
     console.log(`CSV import: ${report.saved} saved`);
   }
 }

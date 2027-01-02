@@ -42,6 +42,15 @@ Checkout is the **caller**. The **contract** tells it what inputs are valid, wha
 
 **Abstraction shows callers what they can do and hides how it works.** A shipping service can send a notification without knowing how to build an email.
 
+<details>
+<summary>Try it first · If SMS switches providers, which caller has to change?</summary>
+
+The shipping code can keep calling `send()`. Only the SMS implementation needs to know how the new provider accepts a message.
+
+[Read the example](./Abstraction.ts)
+
+</details>
+
 **Analogy.** You press 5 in a lift. The controller runs the motor and opens the doors. Replacing the motor leaves the buttons unchanged.
 
 ### How it works
@@ -141,6 +150,15 @@ function recordStart(logger: Logger) {
 ### Core idea
 
 **Encapsulation keeps data and the rules for changing it together.** The wallet lets you pay or add money. It never lets you choose a new balance directly.
+
+<details>
+<summary>Try it first · A caller changes an entry from the wallet history. Can the original transaction change?</summary>
+
+It must stay intact. Copying only the array still shares its entries. Protect the entries too, then check that a second read returns the original amount.
+
+[Read the example](./Encapsulation.ts)
+
+</details>
 
 **Analogy.** An ATM lets you withdraw money. You enter how much you want, and the bank decides whether the withdrawal is allowed.
 
@@ -271,6 +289,15 @@ Copying n transactions takes O(n) time and space. For a long history, return one
 
 **Inheritance lets a child class use and customise behaviour from a parent class.** The child should work anywhere the parent is expected.
 
+<details>
+<summary>Try it first · Where should a new employee type put its bonus rule?</summary>
+
+Override `calculateAdditionalPay()`. The shared monthly pay calculation still applies the same checks to every employee.
+
+[Read the example](./Inheritance.ts)
+
+</details>
+
 **Analogy.** A company has a common payslip for employees. Developers get an allowance and managers get a bonus, but both still receive the same kind of payslip.
 
 ### How it works
@@ -393,6 +420,15 @@ A second trap is the **fragile base class**. If your override depends on which m
 ### Core idea
 
 **Polymorphism means different objects can answer the same call in different ways.** Checkout asks every coupon for its saving. The coupon supplies the formula.
+
+<details>
+<summary>Try it first · How can checkout compare a flat coupon with a percentage coupon?</summary>
+
+Ask both for a discount in paise. Checkout compares two numbers and each rule owns its calculation.
+
+[Read the example](./Polymorphism.ts)
+
+</details>
 
 **Analogy.** Press Play on a music player and you hear a song. Press Play on a video player and you see a film. Same request, different behaviour.
 
@@ -522,6 +558,15 @@ Add a triangle to `Shape`. The assignment to `never` now fails until you handle 
 ### Core idea
 
 **Composition means giving an object parts it can use.** A logger *has a* formatter. Inheritance means specialising a type. A developer *is an* employee.
+
+<details>
+<summary>Try it first · You need JSON logs in memory and plain text on the console. How many logger classes do you need?</summary>
+
+One. Give each logger a formatter and a destination. Changing the format leaves the destination alone.
+
+[Read the example](./Composition.ts)
+
+</details>
 
 **Analogy.** A camera has a lens and a memory card. You can change how you capture a photo without changing where you store it.
 

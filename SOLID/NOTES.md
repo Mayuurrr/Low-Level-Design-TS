@@ -34,6 +34,15 @@ Start with what went wrong. The same class can have more than one problem.
 
 **SRP means a class should have one reason to change.** Ask who owns the rule. Marketing can rewrite a welcome email without changing the rules for passwords.
 
+<details>
+<summary>Try it first · Marketing changes the welcome message. Which code should you have to retest first?</summary>
+
+Start with the email template. The registration sequence and password rules have separate reasons to change.
+
+[Read the example](./SingleResponsibility.ts)
+
+</details>
+
 **Analogy.** In a restaurant the chef owns the recipe, the cashier owns the bill and the waiter coordinates the order. Changing the recipe leaves the billing rules alone.
 
 ### How it works
@@ -161,6 +170,15 @@ In React, a component might render a list while a separate hook fetches the data
 
 **Open for extension** means you can add another exporter. **Closed for modification** means the report service already knows how to use it.
 
+<details>
+<summary>Try it first · A customer requests Markdown export. What should stay unchanged?</summary>
+
+Keep the code that requests an export. Add a Markdown exporter and register it where formats are configured.
+
+[Read the example](./OpenClosedPrinciple.ts)
+
+</details>
+
 **Analogy.** A new appliance comes with a plug that fits the existing socket. The electrician can leave the wall wiring alone.
 
 ### How it works
@@ -270,6 +288,15 @@ See [Strategy](../design-patterns/NOTES.md#1-strategy-pattern) for replacing an 
 ### Core idea
 
 **LSP means a replacement must keep the original promises.** If the caller has to handle a surprise after swapping implementations, check which promise changed.
+
+<details>
+<summary>Try it first · A file store trims spaces on every write. Does it still satisfy the contract?</summary>
+
+Write `'  hello  '` and read it back. If the contract promises exact content, getting `'hello'` breaks it even when both methods have the right types.
+
+[Read the example](./LiskovSubstitutionPrinciple.ts)
+
+</details>
 
 **Analogy.** A replacement printer accepts every job but silently drops the last page. The buttons still work, yet the printer fails its most important promise.
 
@@ -387,6 +414,15 @@ Imagine a pet clinic that accepts every dog and returns a treatment record.
 
 **ISP means a caller should depend only on the operations it uses.** A screen that shows a profile needs to find a user. It has no reason to ask for a delete operation.
 
+<details>
+<summary>Try it first · Does `registerIfNew()` need the ability to delete a user?</summary>
+
+It only looks up an ID and saves a new user. `UserLookup & UserWriter` describes those two needs and lets a small test double provide just those methods.
+
+[Read the example](./InterfaceSegregationPrinciple.ts)
+
+</details>
+
 **Analogy.** A hotel guest needs a key to one room. Housekeeping needs access to several rooms. Reception can issue keys. One hotel supports several roles.
 
 ### How it works
@@ -482,6 +518,15 @@ For a small in-memory exercise, `findAll().length` is fine. If counting users be
 ### Core idea
 
 **DIP lets business code define what it needs from outside services.** The reminder service needs the current time. A real clock and a test clock can both supply it. Both follow the same contract.
+
+<details>
+<summary>Try it first · How would you test a reminder that should go out tomorrow without waiting a day?</summary>
+
+Give the notifier a fake clock and a sender that records messages. Move the clock across the deadline and check what was sent.
+
+[Read the example](./DependencyInversionPrinciple.ts)
+
+</details>
 
 **Analogy.** A lamp expects power through a socket. A battery inverter or the grid can supply it. The lamp works with either source.
 
