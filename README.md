@@ -22,7 +22,7 @@ A structured collection of **Low-Level Design (LLD)** theory notes, interview Q&
 | --- | --- | --- |
 | 1. [OOPS](./OOPS/NOTES.md) | Done (5 of 5) | Abstraction, Encapsulation, Inheritance, Polymorphism, Composition vs Inheritance |
 | 2. [SOLID](./SOLID/NOTES.md) | Done (5 of 5) | SRP, OCP, LSP, ISP, DIP |
-| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State, Builder, Singleton, Adapter |
+| 3. [design-patterns](./design-patterns/NOTES.md) | In Progress | Strategy, Decorator, Factory, Observer, Command, State, Builder, Singleton, Adapter, Facade, Template Method (theory) |
 | 4. PROBLEMS | Planned | Classic machine-coding / LLD problems |
 
 ---
@@ -96,7 +96,9 @@ Low-Level-Design-TS/
 │   ├── State.ts
 │   ├── Builder.ts
 │   ├── Singleton.ts
-│   └── Adapter.ts
+│   ├── Adapter.ts
+│   ├── Facade.ts
+│   └── TemplateMethod.ts    # Exercise prompt only
 └── PROBLEMS/                 # Upcoming
 ```
 
@@ -107,33 +109,35 @@ Low-Level-Design-TS/
 ### 1. [OOPS](./OOPS/NOTES.md)
 | # | Topic | Key idea | Code Example |
 | --- | --- | --- | --- |
-| 1 | [Abstraction](./OOPS/NOTES.md#1-abstraction) | A minimal contract that every implementation can genuinely fulfil | [Abstraction.ts](./OOPS/Abstraction.ts) |
-| 2 | [Encapsulation](./OOPS/NOTES.md#2-encapsulation) | Protect state and enforce invariants by controlling access | [Encapsulation.ts](./OOPS/Encapsulation.ts) |
-| 3 | [Inheritance](./OOPS/NOTES.md#3-inheritance) | Only for a true, stable, substitutable is-a; the base owns its rules | [Inheritance.ts](./OOPS/Inheritance.ts) |
-| 4 | [Polymorphism](./OOPS/NOTES.md#4-polymorphism) | Code against a contract; implementations supply the behaviour | [Polymorphism.ts](./OOPS/Polymorphism.ts) |
-| 5 | [Composition vs Inheritance](./OOPS/NOTES.md#5-composition-vs-inheritance) | Reuse and swap behaviour by composition; inherit only for real is-a | [Composition.ts](./OOPS/Composition.ts) |
+| 1 | [Abstraction](./OOPS/NOTES.md#1-abstraction) | Call a simple operation without knowing its internal steps | [Abstraction.ts](./OOPS/Abstraction.ts) |
+| 2 | [Encapsulation](./OOPS/NOTES.md#2-encapsulation) | Keep data and the rules for changing it together | [Encapsulation.ts](./OOPS/Encapsulation.ts) |
+| 3 | [Inheritance](./OOPS/NOTES.md#3-inheritance) | Let a child reuse a parent’s behaviour while keeping its promises | [Inheritance.ts](./OOPS/Inheritance.ts) |
+| 4 | [Polymorphism](./OOPS/NOTES.md#4-polymorphism) | Call the same method on different objects and let each supply its own behaviour | [Polymorphism.ts](./OOPS/Polymorphism.ts) |
+| 5 | [Composition vs Inheritance](./OOPS/NOTES.md#5-composition-vs-inheritance) | Combine parts that change independently, such as a formatter and a log destination | [Composition.ts](./OOPS/Composition.ts) |
 
 ### 2. [SOLID](./SOLID/NOTES.md)
 | # | Topic | Key idea | Code Example |
 | --- | --- | --- | --- |
-| 1 | [Single Responsibility Principle (SRP)](./SOLID/NOTES.md#1-single-responsibility-principle-srp) | Group what changes for the same reason; separate what changes for different reasons | [SingleResponsibility.ts](./SOLID/SingleResponsibility.ts) |
-| 2 | [Open/Closed Principle (OCP)](./SOLID/NOTES.md#2-openclosed-principle-ocp) | Close the design along the axes that really vary; keep wiring in one composition root | [OpenClosedPrinciple.ts](./SOLID/OpenClosedPrinciple.ts) |
-| 3 | [Liskov Substitution Principle (LSP)](./SOLID/NOTES.md#3-liskov-substitution-principle-lsp) | Substitutability is about behaviour, not syntax; verify with shared contract tests | [LiskovSubstitutionPrinciple.ts](./SOLID/LiskovSubstitutionPrinciple.ts) |
-| 4 | [Interface Segregation Principle (ISP)](./SOLID/NOTES.md#4-interface-segregation-principle-isp) | Judge interfaces from the client's side; small role interfaces | [InterfaceSegregationPrinciple.ts](./SOLID/InterfaceSegregationPrinciple.ts) |
-| 5 | [Dependency Inversion Principle (DIP)](./SOLID/NOTES.md#5-dependency-inversion-principle-dip) | Policy and details both depend on abstractions owned by the policy | [DependencyInversionPrinciple.ts](./SOLID/DependencyInversionPrinciple.ts) |
+| 1 | [Single Responsibility Principle (SRP)](./SOLID/NOTES.md#1-single-responsibility-principle-srp) | Group rules that change for the same reason | [SingleResponsibility.ts](./SOLID/SingleResponsibility.ts) |
+| 2 | [Open/Closed Principle (OCP)](./SOLID/NOTES.md#2-openclosed-principle-ocp) | Add another format without rewriting the report service | [OpenClosedPrinciple.ts](./SOLID/OpenClosedPrinciple.ts) |
+| 3 | [Liskov Substitution Principle (LSP)](./SOLID/NOTES.md#3-liskov-substitution-principle-lsp) | Swap implementations and check that the caller still gets the promised behaviour | [LiskovSubstitutionPrinciple.ts](./SOLID/LiskovSubstitutionPrinciple.ts) |
+| 4 | [Interface Segregation Principle (ISP)](./SOLID/NOTES.md#4-interface-segregation-principle-isp) | Give each caller only the methods it needs | [InterfaceSegregationPrinciple.ts](./SOLID/InterfaceSegregationPrinciple.ts) |
+| 5 | [Dependency Inversion Principle (DIP)](./SOLID/NOTES.md#5-dependency-inversion-principle-dip) | Let business rules define what they need from outside services | [DependencyInversionPrinciple.ts](./SOLID/DependencyInversionPrinciple.ts) |
 
 ### 3. [design-patterns](./design-patterns/NOTES.md)
 | # | Pattern | Key idea | Code Example |
 | --- | --- | --- | --- |
-| 1 | [Strategy](./design-patterns/NOTES.md#1-strategy-pattern) | Encapsulate interchangeable algorithms behind a common interface and swap at runtime | [Strategy.ts](./design-patterns/Strategy.ts) |
-| 2 | [Decorator](./design-patterns/NOTES.md#2-decorator-pattern) | Wrap an object behind the same interface to stack responsibilities dynamically at runtime | [Decorator.ts](./design-patterns/Decorator.ts) |
-| 3 | [Factory](./design-patterns/NOTES.md#3-factory-pattern) | Centralise object creation behind an interface using a registry lookup | [Factory.ts](./design-patterns/Factory.ts) |
-| 4 | [Observer](./design-patterns/NOTES.md#4-observer-pattern) | Decouple event producers from subscribers with safe snapshot notification and idempotent unsubscribe | [Observer.ts](./design-patterns/Observer.ts) |
-| 5 | [Command](./design-patterns/NOTES.md#5-command-pattern) | Package requests as objects with `execute()`/`undo()` for history, queues, and rollback-safe macros | [Command.ts](./design-patterns/Command.ts) |
-| 6 | [State](./design-patterns/NOTES.md#6-state-pattern) | Delegate actions to the current state so each state defines its own behaviour and transitions | [State.ts](./design-patterns/State.ts) |
+| 1 | [Strategy](./design-patterns/NOTES.md#1-strategy-pattern) | Choose a pricing rule and let the calculator use it | [Strategy.ts](./design-patterns/Strategy.ts) |
+| 2 | [Decorator](./design-patterns/NOTES.md#2-decorator-pattern) | Wrap a coffee to add extras one at a time | [Decorator.ts](./design-patterns/Decorator.ts) |
+| 3 | [Factory](./design-patterns/NOTES.md#3-factory-pattern) | Create the right exporter from a format name | [Factory.ts](./design-patterns/Factory.ts) |
+| 4 | [Observer](./design-patterns/NOTES.md#4-observer-pattern) | Notify all interested listeners when a price changes | [Observer.ts](./design-patterns/Observer.ts) |
+| 5 | [Command](./design-patterns/NOTES.md#5-command-pattern) | Save an edit as an object so the editor can run or undo it | [Command.ts](./design-patterns/Command.ts) |
+| 6 | [State](./design-patterns/NOTES.md#6-state-pattern) | Let the current order status decide what an action does | [State.ts](./design-patterns/State.ts) |
 | 7 | [Builder](./design-patterns/NOTES.md#7-builder-pattern) | Assemble a query step by step and return an immutable snapshot with `build()` | [Builder.ts](./design-patterns/Builder.ts) |
 | 8 | [Singleton](./design-patterns/NOTES.md#8-singleton-pattern) | Share one database instance, including the first connection attempt | [Singleton.ts](./design-patterns/Singleton.ts) |
 | 9 | [Adapter](./design-patterns/NOTES.md#9-adapter-pattern) | Let checkout use two payment SDKs through one `charge()` method | [Adapter.ts](./design-patterns/Adapter.ts) |
+| 10 | [Facade](./design-patterns/NOTES.md#10-facade-pattern) | Place an order through one call that coordinates stock, payment, shipping and notification | [Facade.ts](./design-patterns/Facade.ts) |
+| 11 | [Template Method](./design-patterns/NOTES.md#11-template-method-pattern) | Keep the steps in order and let subclasses fill in the differences | [Exercise only](./design-patterns/TemplateMethod.ts) |
 
 ### 4. PROBLEMS *(Planned)*
 - End-to-end machine-coding & LLD case studies.

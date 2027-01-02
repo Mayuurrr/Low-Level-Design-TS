@@ -2,25 +2,27 @@
 
 ## Table of Contents
 
-Imagine a food-delivery app. Read the middle columns first, then try naming the pattern before looking at the answer.
+**What is changing in the food delivery app?** Read the first column, try to name the pattern, then check the answer. Follow the link for a worked example and interview questions.
 
-| Topic | What is the design question? | Food delivery example | Run the example |
+| Requirement | Pattern | What it does | Practice |
 | --- | --- | --- | --- |
-| [Strategy Pattern](#1-strategy-pattern) | How a task is done | Calculate a delivery fee using standard or express pricing. | [Strategy.ts](./Strategy.ts) |
-| [Decorator Pattern](#2-decorator-pattern) | Which extras apply | Wrap a coffee with milk, then an extra shot. | [Decorator.ts](./Decorator.ts) |
-| [Factory Pattern](#3-factory-pattern) | Which object gets built | Create a receipt exporter from the requested format. | [Factory.ts](./Factory.ts) |
-| [Observer Pattern](#4-observer-pattern) | Who reacts to an event | Tell the customer and rider that the food is ready. | [Observer.ts](./Observer.ts) |
-| [Command Pattern](#5-command-pattern) | Which request to run later | Queue a print-receipt request. | [Command.ts](./Command.ts) |
-| [State Pattern](#6-state-pattern) | Which actions are allowed now | Cancelling a paid order triggers a refund. A delivered order rejects cancellation. | [State.ts](./State.ts) |
-| [Builder Pattern](#7-builder-pattern) | How an object is assembled | Choose bread, fillings and sauces before placing a sandwich order. | [Builder.ts](./Builder.ts) |
-| [Singleton Pattern](#8-singleton-pattern) | Who shares one instance | Reuse the same database pool for orders and payments in one app instance. | [Singleton.ts](./Singleton.ts) |
-| [Adapter Pattern](#9-adapter-pattern) | How to use an incompatible API | Charge an order through a provider that expects paise instead of rupees. | [Adapter.ts](./Adapter.ts) |
+| Choose standard **or** express delivery | [Strategy](#1-strategy-pattern) | Pick one pricing rule. | [Strategy.ts](./Strategy.ts) |
+| Add milk **and** an extra shot | [Decorator](#2-decorator-pattern) | Add one feature at a time. | [Decorator.ts](./Decorator.ts) |
+| Create the right exporter for a receipt | [Factory](#3-factory-pattern) | Turn a format name into an object. | [Factory.ts](./Factory.ts) |
+| Alert the customer and rider when food is ready | [Observer](#4-observer-pattern) | Tell everyone who subscribed. | [Observer.ts](./Observer.ts) |
+| Queue a request to print a receipt | [Command](#5-command-pattern) | Save an action and its inputs for later. | [Command.ts](./Command.ts) |
+| Refund a paid order but reject cancellation after delivery | [State](#6-state-pattern) | Use the current status to decide what happens. | [State.ts](./State.ts) |
+| Assemble a sandwich with optional extras | [Builder](#7-builder-pattern) | Collect choices before creating the result. | [Builder.ts](./Builder.ts) |
+| Share a database pool within one app instance | [Singleton](#8-singleton-pattern) | Give callers the same object. | [Singleton.ts](./Singleton.ts) |
+| Use a new payment provider that expects paise | [Adapter](#9-adapter-pattern) | Translate between two interfaces. | [Adapter.ts](./Adapter.ts) |
+| Let the website and support team place orders the same way | [Facade](#10-facade-pattern) | Put several calls behind one operation. | [Facade.ts](./Facade.ts) |
+| Make tea and coffee in the same sequence | [Template Method](#11-template-method-pattern) | Fix the order and vary selected steps. | [Exercise only](./TemplateMethod.ts) |
 
 | Pattern family | Main question | Patterns in this guide |
 | --- | --- | --- |
 | Creational | How do we make an object? | Factory, Builder, Singleton |
-| Structural | How do objects fit together? | Decorator, Adapter |
-| Behavioural | Who does the work, and when? | Strategy, Observer, Command, State |
+| Structural | How do objects fit together? | Decorator, Adapter, Facade |
+| Behavioural | Who does the work, and when? | Strategy, Observer, Command, State, Template Method |
 
 The **client** is the code that uses a pattern. The **interface** lists the operations it can call. A **concrete implementation** supplies the code that does the work.
 
@@ -30,21 +32,19 @@ Start with the requirement. Then explain what changes, who makes the decision an
 
 > “Standard and express shipping use different formulas. I’d give the calculator a pricing rule so checkout can choose one. If the only difference were a flat fee, I’d use a price table.”
 
-**What if the interviewer changes the requirement?**
+**Can one feature use several patterns?** Follow a cancellation request.
 
-| Requirement | Choice | Why |
-| --- | --- | --- |
-| Choose express **or** standard shipping | Strategy | Pick one pricing rule. |
-| Add insurance **and** gift wrap | Decorator | Each extra builds on the previous price. |
-| Allow cancellation only before shipping | State | The order's history determines what it can do. |
-| Save a cancellation request to run later | Command | Store the action and its inputs. |
-| Tell billing and support after cancellation | Observer | Several listeners react to a completed action. |
-| Choose a PDF or CSV receipt exporter | Factory | Select which object to create. |
-| Assemble a receipt with optional sections | Builder | Collect choices before producing the result. |
-| Share one printer queue within the app | Singleton | All callers need the same queue. |
-| Connect checkout to a new payment SDK | Adapter | Translate the existing `charge()` call into the SDK’s format. |
+```text
+Command     Save the request to cancel order 42.
+   ↓
+State       Is cancellation allowed now? A paid order needs a refund.
+   ↓
+Adapter     Convert the refund amount to the units the payment provider expects.
+   ↓
+Observer    After cancellation succeeds, notify billing and support.
+```
 
-These choices can work together. A queued **Command** asks an order to cancel. Its **State** checks whether that is allowed. On success, **Observers** receive the cancellation event.
+If cancellation always runs immediately and you never store or undo the request, a direct method call is enough. Add a pattern when you can explain which problem it solves.
 
 ---
 
@@ -80,7 +80,7 @@ ShippingCalculator.calculate(2)
             └─▶ ExpressShipping.calculate(2) → 100 + 2 × 10 → ₹120
 ```
 
-The **context** is `ShippingCalculator`. The **strategy** is the pricing rule it holds. Standard, express and free shipping each provide one version of that rule.
+The calculator is the **context**. It holds one **strategy**, the pricing rule. Call `setStrategy(new ExpressShipping())` and the same calculator now charges ₹120 instead of ₹50 for the same parcel.
 
 ```text
 Before    calculate(weight, mode) → branch on every mode
@@ -130,21 +130,22 @@ console.log(checkout.pay(500));          // Card: charged 510
 
 ### Design choices
 
-Use Strategy for independently changing algorithms such as pricing, routing and validation. If two variants only differ by a constant, a small configuration table is easier to read.
+Use Strategy when you expect to add or replace rules for pricing, routing or validation. If two variants only differ by a constant, a small configuration table is easier to read.
 
-**Where does the choice go? Map the user’s selection to a strategy at checkout. Pass any special settings, such as an express surcharge, to that strategy’s constructor. Every rule can still accept just the weight.
+**Where does the choice go?** Checkout picks a strategy from the user's selection. Give each strategy its own settings, such as an express surcharge, through its constructor. Every rule can then accept just the weight.
 
-| Question | Strategy | Template Method |
+| Question | Strategy | [Template Method](#11-template-method-pattern) |
 | --- | --- | --- |
-| What varies? | A whole algorithm | Selected steps in a shared sequence |
-| How? | Delegate to a collaborator | Override hooks in a subclass |
-| Can one instance switch? | Yes, if the context allows replacement | Usually the hooks belong to the chosen subclass |
+| What varies? | The rule given to the calculator | Selected steps in a shared sequence |
+| How? | Pass in a function or object | Override steps in a subclass |
+| Can one instance switch? | Yes, if the calculator allows a new rule | Usually you need a different subclass instance |
 
 If many requests share one calculator, changing its strategy for each request can affect other callers. Supplying the choice per calculation avoids shared mutable configuration.
 
 #### TypeScript, Node and React notes
 
-For one calculation, a function such as `type PriceRule = (weight: number) => number` can be enough. `array.sort(compareFn)` works the same way. A React list can accept a `renderItem` function, and a Node service can choose a validator per request. A class is useful when several operations share settings.
+- **TypeScript.** One function such as `type PriceRule = (weight: number) => number` can be a strategy. Think of the comparison function in `array.sort(compareFn)`. Use a class if several operations share settings.
+- **Node and React.** A service can choose a validator per request. A list can accept a `renderItem` function.
 
 ### What I Got Wrong the First Time
 
@@ -161,7 +162,7 @@ For one calculation, a function such as `type PriceRule = (weight: number) => nu
 - **Open/Closed Principle (OCP).** Add a `DroneShipping` class and a checkout option. The calculator stays the same.
 - **Dependency Inversion Principle (DIP).** The calculator asks for a `ShippingStrategy`. It never has to construct `DroneShipping` itself.
 
-**3. Strategy or Template Method?** Strategy delegates an algorithm to another object. Template Method keeps the steps in a base class and lets subclasses customise particular steps.
+**3. Strategy or [Template Method](#11-template-method-pattern)?** Strategy delegates an algorithm to another object. Template Method keeps the steps in a base class and lets subclasses customise particular steps.
 
 **4. Does Strategy remove every `if`?** No. Checkout can still use a switch or lookup table to select the rule. The calculator no longer branches on shipping type.
 
@@ -198,7 +199,7 @@ Calls     Client ──▶ AddSugar ──▶ AddMilk ──▶ Espresso
 Returns   ₹125   ◀── add ₹5   ◀── add ₹20 ◀── ₹100
 ```
 
-Calls go inward. Each layer adds its price on the way back. A common base decorator can forward operations that a particular topping leaves unchanged.
+Read the first line from left to right, then follow the money back. `AddMilk` gets ₹100 from `super.cost()` and returns ₹120. `AddSugar` gets ₹120 and returns ₹125. A base decorator can pass other calls straight through.
 
 ### TypeScript example
 
@@ -248,7 +249,7 @@ Use it for optional, stackable features such as toppings, logging or timing. A s
 
 **Why it scales.** With n independent yes/no options you can have 2ⁿ combinations. A wrapper per option gives n reusable layers. You can also repeat a layer or combine it with another base coffee.
 
-**Trade-off.** The client sees the shared contract. If it repeatedly needs the original object's special methods or must unwrap five layers to debug a price, a simpler design may be easier to maintain.
+**Trade-off.** A caller sees only the methods on `Coffee`. If it keeps reaching through the layers for espresso-specific methods, check whether wrapping is helping.
 
 **Does order matter?** Flat toppings give the same total in either order. A percentage fee works differently.
 
@@ -259,7 +260,7 @@ Use it for optional, stackable features such as toppings, logging or timing. A s
 
 #### TypeScript, Node and React notes
 
-`withLogging(fn)` wraps a function. A React higher-order component wraps another component. Middleware can run work before and after the next handler. These all show the idea of wrapping. TypeScript’s `@decorator` syntax is a separate language feature.
+`withLogging(fn)` wraps a function. Middleware can add work before and after a handler. A React higher-order component wraps another component. TypeScript’s `@decorator` syntax is a separate language feature.
 
 ### What I Got Wrong the First Time
 
@@ -294,7 +295,7 @@ Use it for optional, stackable features such as toppings, logging or timing. A s
 
 ### Core idea
 
-**A factory creates the object you ask for and hides the setup steps.** The caller can use the result without knowing how to construct it.
+**A factory chooses and creates an object for the caller.** You ask for `"csv"` and get an exporter ready to use.
 
 **Analogy.** You order a margherita. The kitchen picks the ingredients and equipment. You only need to know what to order.
 
@@ -323,7 +324,12 @@ create(" CSV ") → normalise to "csv" → call the creator
                                       └─ new CsvExporter()
 ```
 
-**Why store functions?** Calling the creator can give each request a fresh exporter. The [OCP example](../SOLID/OpenClosedPrinciple.ts) stores existing exporters and reuses them. Reuse works well when there is no request-specific data to carry over.
+**What exactly is in the registry?**
+
+| Registry entry | What happens on lookup? |
+| --- | --- |
+| `() => new CsvExporter()` in this factory | Call the function to get a fresh exporter. |
+| `new CsvExporter()` in the [OCP example](../SOLID/NOTES.md#2-openclosed-principle-ocp) | Reuse an existing exporter. This works when it keeps no data from the last request. |
 
 ### TypeScript example
 
@@ -388,7 +394,7 @@ Abstract Factory   DarkThemeFactory ────────▶ dark button + da
 
 #### TypeScript, Node and React notes
 
-Use a function for simple creation. A `Record` works for a fixed union. A `Map` works for runtime plugins. A component registry can choose a React component by name. A provider factory can also assemble dependencies once at application startup.
+A function is enough for simple creation. Use a `Record` when all keys are known in advance. A `Map` lets you register plugins later. The same idea works for choosing React components by name or creating services at startup.
 
 ### What I Got Wrong the First Time
 
@@ -462,7 +468,7 @@ Event 1 recipients     A, B
 Event 2 recipients     B, C
 ```
 
-The snapshot fixes the recipients for one event. It also means a listener removed by someone else during that event can still receive it.
+Even if A removes B before B’s turn, B still receives event 1. The snapshot answers “Who was listening when this event started?”
 
 ### TypeScript example
 
@@ -527,11 +533,14 @@ Use it when listeners can come and go independently. Prefer explicit calls for a
 
 **Does Observer make the work asynchronous?** No. This ticker calls each listener in turn. A slow chart delays the next listener even if the chart never throws.
 
-**Cost.** For n listeners, copying the list takes O(n) space and notifying everyone takes O(n) time plus their work. The chart sums its window each time it calculates the average. Keep a running sum and replace the oldest price in a circular buffer to make updates and lookups O(1).
+**How much work does one update take?**
+
+- With n listeners, copying the list takes O(n) space. Visiting each listener takes O(n) time plus the work each one does.
+- The chart adds up the latest prices each time it calculates the average. To make this O(1), keep a running sum. Subtract the oldest price and add the newest. A circular buffer lets you replace the oldest price in one step.
 
 **What if I subscribe twice?** This ticker stores each observer object once. The second call returns a cleanup function that does nothing. Only the first subscription owns removal.
 
-**How does a listener leave?** `subscribe()` returns an unsubscribe function. Calling it twice should have the same effect as calling it once. This is called *idempotence*. An old unsubscribe function must leave a newer subscription alone.
+**How does a listener leave?** Call the cleanup function returned by `subscribe()`. Calling it twice has the same effect as calling it once. That is *idempotence*.
 
 **What if a listener sends a new event?** Decide whether to handle it immediately or queue it until every listener has received the current event.
 
@@ -568,7 +577,7 @@ Use it when listeners can come and go independently. Prefer explicit calls for a
 
 ### Core idea
 
-**Command turns one specific request into an object.** You can save it, run it later or keep enough information to undo it.
+**Command packages an action with the information needed to run it.** “Delete the first six characters of this document” becomes an object you can save, run or undo.
 
 **Analogy.** A waiter writes a kitchen ticket with the dish and instructions. The kitchen can read the ticket and prepare the dish later.
 
@@ -591,7 +600,7 @@ Editor (invoker) → DeleteCommand (request) → TextDocument (receiver)
 | Undo | `Hello World` | Append “ World” | Delete |
 | Append “!” | `Hello World!` | Append “!” | None |
 
-The last edit starts a new history branch. Replaying the old deletion would apply it to a different edit sequence.
+After undo, you have a choice. Redo the deletion or type something new. Typing `!` takes the second path and clears the old redo history.
 
 | Role | In this editor | Job |
 | --- | --- | --- |
@@ -671,7 +680,7 @@ Use it for undo, delayed actions, retries or grouping operations into a macro. A
 
 **Command vs Memento.** Deleting a sentence can store its position and removed text. Restoring a complex drawing may be easier with a snapshot. A long-running editor can combine small edits with occasional snapshots.
 
-**Macro rollback** reverses completed steps in the opposite order. An undo that also fails means the document may be only partly restored.
+**What if one command runs three edits?** This group is a **macro**. If edit C fails, undo the completed edits in reverse order. This is called **rollback**.
 
 ```text
 Execute   A ───▶ B ───▶ C fails
@@ -690,7 +699,7 @@ A closure works for a local command. For a persisted job, store plain data and r
 
 - **Reusing a delete.** Deleting twice at position zero in `abcd` removes `a`, then `b`. Undo must restore `b`, then `a`. Each execution needs its own saved text.
 - **Mutable macros.** Copy the list of commands so changing the caller's array cannot change what undo will reverse.
-- **Rollback errors.** A clean rollback rethrows the original error. If undo also fails, `MacroRollbackError` carries both the original failure and the rollback errors. Narrow a caught value with `instanceof` before reading error-specific fields.
+- **Rollback errors.** If undo works, report the original failure. If undo also fails, the document may be partly changed. `MacroRollbackError` keeps both errors. Use `instanceof` before reading its fields.
 
 ### Interview Questions & Answers
 
@@ -712,13 +721,13 @@ A closure works for a local command. For a persisted job, store plain data and r
 
 ### Core idea
 
-**State lets an object respond differently to the same action as its situation changes.** Each state holds the rules for what can happen next.
+**State lets the current status decide what an action does.** Calling `cancel()` on a paid order triggers a refund. Calling it after delivery fails.
 
 **Analogy.** Push a locked turnstile and it blocks you. Pay, push again and it lets you through. Once you pass, the gate locks again.
 
 ### How it works
 
-**Should cancelling an order always issue a refund?** A new order has no payment to refund. A paid order needs a full refund. After delivery, cancellation is rejected. The caller uses `cancel()` in all three cases.
+**Who decides whether a refund is due?** The caller always calls `cancel()`. The order passes that request to its current state. A new order can cancel immediately because no money has changed hands.
 
 #### [State.ts](./State.ts)
 
@@ -842,9 +851,15 @@ The short version exposes `setState()` so the transition is easy to see. A calle
 
 ### Design choices
 
-Choose State when several actions branch on the same status and each status has meaningful behaviour. Use a transition table if you only need to check which moves are legal. For a few fixed cases, try a discriminated union and an exhaustive switch.
+**How much structure do you need?**
 
-**Who chooses the next state?** A state can choose its own successor. That keeps the rule nearby, but each state has to know about the next one. The order can also own all the transitions. That makes the full flow easier to see but makes the order class larger.
+| Problem | Start with |
+| --- | --- |
+| A few fixed statuses | A union of statuses and a switch that covers every case |
+| You only need to check which moves are legal | A table of allowed transitions |
+| Many actions repeat the same status checks | A class for each state that groups its rules |
+
+In this example, `Paid` knows that shipping leads to `Shipped`. That keeps the rule beside the action. Putting all transitions in `Order` makes the whole flow easier to see but gives the order more work.
 
 **State vs Strategy.** A shipping strategy changes the price of an order. The order's lifecycle decides whether shipping is legal. They can vary independently.
 
@@ -852,7 +867,7 @@ Choose State when several actions branch on the same status and each status has 
 
 #### TypeScript, Node and React notes
 
-- **Node.** Two drivers might report a failure at the same time. Both can read `Shipped` and a count of one. Checking the status alone can lose an update because the second failure also leaves the status at `Shipped`. Save only if the record version still matches, then reload and recheck on conflict.
+- **Node.** If two requests read one failed attempt, both may save two. Checking `Shipped` misses the conflict because the status stays the same. Save only if the record version still matches. Otherwise reload and apply the rule again.
 - **React.** A single status in a reducer prevents contradictory flags like `isDelivered` and `isCancelled` both being true.
 
 ### What I Got Wrong the First Time
@@ -881,7 +896,7 @@ Choose State when several actions branch on the same status and each status has 
 
 ### Core idea
 
-**Builder assembles an object one choice at a time.** The builder keeps your choices. Calling `build()` checks that the result is ready and returns it.
+**Builder collects choices one step at a time.** Think of the builder as a draft. `build()` checks the draft and returns the finished object.
 
 **Analogy.** At a sandwich counter, you choose bread, filling and sauce. You can skip the sauce. Changing your next order won’t change the sandwich you already received.
 
@@ -996,9 +1011,12 @@ The builder copies the headers so later edits stay separate. The SQL example goe
 | Choices arrive gradually or depend on earlier choices | Builder | Add filters only when a user selects them |
 | A common sequence repeats | A preset function or optional Director | Build the same JSON POST request for several endpoints |
 
-**Is every chain of calls a Builder?** Chaining just means you can write one call after another. Here the builder collects choices and produces a separate `Query`. A builder could return `void` from each setup step and still do that job.
+**Is every chain of calls a Builder?** No. Returning `this` makes chaining possible. Collecting choices to produce a separate `Query` is what makes this a Builder. The steps could return `void` and still work.
 
-**When should validation happen?** Check a bad value as soon as you receive it. For example, `limit(0)` can never be valid. Check missing steps in `build()` because the caller may still supply them. For example, `select("id")` is fine on its own. Calling `build()` next fails until you add `from("users")`.
+**When should validation happen?**
+
+- **Right away** if the value can never work. Reject `limit(0)` immediately.
+- **At build time** if a required step is still missing. After `select("id")`, the caller still has time to supply `from("users")`.
 
 #### TypeScript, Node and React notes
 
@@ -1035,7 +1053,7 @@ The builder copies the headers so later edits stay separate. The SQL example goe
 
 ### Core idea
 
-**Singleton gives callers one shared instance and a common way to get it.** First decide who needs to share it. In this exercise, everyone using the same `Database` class gets the same object until a test calls `reset()`.
+**Singleton gives callers one shared object and one way to get it.** Here, every caller using the same `Database` class gets the same database until a test calls `reset()`.
 
 **Analogy.** An office has one printer queue. Everyone sends jobs to it. If the printer is starting up, the next person waits for the same startup to finish.
 
@@ -1060,9 +1078,11 @@ Caller C ── joins it ───────────┘        │
 | Only a `connector` | Save a pending promise and run the connector once. |
 | Nothing configured | Reject with `Database not configured`. |
 
-**Why use `Promise.resolve().then(this.connector)`?** The callback runs after `pending` has been assigned. A synchronous throw and a rejected promise both reach callers as rejections. Marking `getInstance()` as `async` also turns the missing-configuration error into a rejection.
+**Read the promise chain in three steps.**
 
-**Why clear `pending` in `finally()`?** Once the attempt ends, nobody needs to wait on it. On success, `instance` is ready. On failure, the connector remains available for another try.
+1. **Start.** `Promise.resolve().then(this.connector)` schedules the connector to run after `pending` is set. Other callers can join immediately.
+2. **Finish.** Success stores the database in `instance`. A throw or rejection becomes a failed promise for everyone waiting. The `async` method also rejects if configuration is missing.
+3. **Clean up.** `finally()` clears `pending` either way. The next caller gets the saved database or starts a fresh attempt.
 
 ```text
 A and B call together  → attempt 1 fails → both see "Connection failed"
@@ -1133,9 +1153,9 @@ In a real app, the shared resource is often a **connection pool**. One pool can 
 
 **1. How do you implement Singleton in TypeScript?** Make construction private, store the instance in a static field and expose `getInstance()`. For simple shared objects, exporting one instance from a module is enough.
 
-**2. Can two calls race in Node?** Yes. In one worker, a synchronous check and assignment can finish before the next request runs. An `await` between them gives another request time to start its own connection. Save the pending promise before waiting.
+**2. Can two calls race in Node?** Yes. A synchronous check and assignment run together in one worker. Put `await` between them and another request can see an empty cache. Save the pending promise first.
 
-**3. Why do people call Singleton an anti-pattern?** A service that calls `Database.getInstance()` internally hides its dependency. Tests inherit shared state and struggle to substitute a fake. Passing the database into the constructor makes the dependency visible.
+**3. Why do people call Singleton an anti-pattern?** Calling `Database.getInstance()` inside a service hides a dependency. Tests can affect one another. Pass the shared database into the constructor so a test can supply a fake.
 
 **4. Singleton or static methods?** A singleton is an object you can pass around and use through an interface. Static methods live on the class. A stateless helper such as a unit converter may need only a function.
 
@@ -1149,7 +1169,7 @@ In a real app, the shared resource is often a **connection pool**. One pool can 
 
 ### Core idea
 
-**Adapter lets you use an existing service through the interface your code expects.** It translates the request on the way in and the result on the way back.
+**Adapter translates between two interfaces.** Checkout speaks in rupees. A payment service expects paise. The adapter converts the amount and translates the reply.
 
 **Analogy.** Your charger has a two-pin plug and the hotel has a three-pin socket. A travel adapter fits between them. You keep the same charger and the hotel keeps the same socket.
 
@@ -1173,7 +1193,7 @@ PaymentGateway.charge("ORD1", 19.99)
                             resolves to { status: "SUCCESS", id: "SP-ORD1" }
 ```
 
-Only one branch runs per checkout. Both adapters return the same success shape, `{ ok: true, transactionId }`. Checkout can print the receipt without knowing whether the ID came from `txn` or `id`.
+Only one provider gets the payment. LegacyPay calls the payment ID `txn` and SwiftPay calls it `id`. Both adapters give checkout `{ ok: true, transactionId }`.
 
 | Interview term | In this example | Job |
 | --- | --- | --- |
@@ -1273,7 +1293,7 @@ Use an adapter when a vendor, partner API or legacy class does the job but speak
 | --- | --- | --- |
 | Adapter | Fit an existing contract | Translate `charge()` into `makePayment()` |
 | [Decorator](#2-decorator-pattern) | Add behaviour while keeping the contract | Log how long `charge()` takes |
-| Facade | Offer a simpler entry point to several operations | Let `placeOrder()` reserve stock, collect payment and arrange shipping |
+| [Facade](#10-facade-pattern) | Offer a simpler entry point to several operations | Let `placeOrder()` reserve stock, collect payment and arrange shipping |
 
 **2. Object adapter or class adapter?** An object adapter holds the SDK and delegates to it. A class adapter extends the SDK and implements the target. Composition makes it easy to pass in a fake SDK for a test.
 
@@ -1281,6 +1301,263 @@ Use an adapter when a vendor, partner API or legacy class does the job but speak
 
 **4. How would you add a third provider?** Implement `PaymentGateway`, translate its inputs, results and errors, then pass the new adapter to checkout. No provider switch is needed in `CheckoutService`.
 
-**5. How would you test it?** Give checkout a fake gateway and verify that invalid input makes zero calls. Then give each adapter a fake SDK. Check that ₹19.99 arrives as 1999 paise or 19.99 rupees, and that both a thrown error and a rejected promise produce a failure result.
+**5. How would you test it?**
+
+- Give checkout a fake gateway. Invalid input should make zero calls.
+- Give each adapter a fake SDK. Check that ₹19.99 arrives as 1999 paise or 19.99 rupees. Try both a throw and a rejected promise. Each should give a failure result.
 
 > **Remember** — Checkout speaks one language. Each adapter translates for one provider.
+
+---
+
+## 10. Facade Pattern
+
+### Core idea
+
+**A facade gives callers one simple way to run a workflow.** You call `placeOrder()` once. The facade knows which services to call and in what order.
+
+**Analogy.** Press the start button in a car. The car coordinates the battery, fuel system and starter motor. You only need to know how to start the car.
+
+### How it works
+
+**What if both the website and the support team can place orders?** If each writes its own checkout flow, one might forget to release stock when a card is declined. Give both callers the same `placeOrder()` method.
+
+In [Facade.ts](./Facade.ts), the **client** submits an order. The **facade** coordinates the steps. Each **subsystem** does its own job and can work without knowing about `OrderFacade`.
+
+```text
+Website ───────┐
+               ├──▶ OrderFacade.placeOrder(request)
+Support tool ──┘       │
+                       ├─ 1. Inventory.reserve()        Hold the items
+                       ├─ 2. Payments.charge()          Get a payment ID
+                       ├─ 3. Shipping.createShipment()  Get a shipment ID
+                       └─ 4. Notifier.send()            Send confirmation
+```
+
+**What if shipping fails after payment?** The customer has paid and the shop has set aside a book. The facade needs to undo both effects. It saves an undo function after each successful step that can be reversed.
+
+```text
+Action                          Saved undo functions
+Reserve one book                [release]
+Charge the customer             [release, refund]
+Shipping fails                  Run the list backwards
+                                  1. Refund the payment
+                                  2. Release the book
+```
+
+This is called **compensation**. A refund is a new operation that offsets a charge. The payment history can still show both. The [Command example](#5-command-pattern) uses the same reverse order to undo completed steps in a macro.
+
+**Trace the demo.** All six requests use the same inventory. Start with five books and zero pens.
+
+| Request | What happens | Books left |
+| --- | --- | ---: |
+| `u1` buys two books | Success. Return the payment and shipment IDs. | 3 |
+| `u2` wants a pen | Reservation fails. Skip payment and shipping. | 3 |
+| `u3` has a declined card | Release the reserved book. No charge succeeded, so there is no refund. | 3 |
+| `remote` has an unsupported address | Refund the payment, then release the book. The refund count rises to one. | 3 |
+| `noemail` cannot receive email | Log a warning. The shipment exists, so the order succeeds. | 2 |
+| `u4` requests zero books | Throw `Invalid quantity` before calling any service. | 2 |
+
+### TypeScript example
+
+<details>
+<summary>Give a controller and an admin tool the same signup workflow</summary>
+
+**Before.** Each caller creates a user, sends a welcome email and records a signup event. If a step changes, every caller needs the same edit.
+
+**With Facade.** Both callers can use `register(email)`. This small example shows the successful path.
+
+```ts
+interface UserRepo {
+  create(email: string): { id: string; email: string };
+}
+
+interface Mailer {
+  sendWelcome(email: string): void;
+}
+
+interface Analytics {
+  track(event: string, userId: string): void;
+}
+
+class SignupFacade {
+  private readonly users: UserRepo;
+  private readonly mailer: Mailer;
+  private readonly analytics: Analytics;
+
+  constructor(users: UserRepo, mailer: Mailer, analytics: Analytics) {
+    this.users = users;
+    this.mailer = mailer;
+    this.analytics = analytics;
+  }
+
+  register(email: string): string {
+    const user = this.users.create(email);
+    this.mailer.sendWelcome(user.email);
+    this.analytics.track("signup", user.id);
+    return user.id;
+  }
+}
+
+const signup = new SignupFacade(
+  { create: email => ({ id: "u1", email }) },
+  { sendWelcome: email => console.log("Welcome", email) },
+  { track: (event, id) => console.log(event, id) }
+);
+
+console.log(signup.register("a@b.com")); // Welcome a@b.com, then signup u1, then u1
+```
+
+</details>
+
+### Design choices
+
+Use a facade when callers repeat a workflow or need only a small part of a complex library. Skip it if it just forwards a call. Let advanced callers use the services directly when they need finer control.
+
+**Which class owns each decision?**
+
+| Question | Owner |
+| --- | --- |
+| Is enough stock available? | `Inventory` checks the stock. |
+| Should the payment be declined? | `Payments` applies the payment rule. |
+| What should happen to stock if payment fails? | `OrderFacade` knows which steps already succeeded. |
+
+#### TypeScript, Node and React notes
+
+- **TypeScript.** Check `result.ok` first. TypeScript then knows whether you can read the two IDs or `failedStep` and `error`.
+- **Node and NestJS.** An application service can give HTTP controllers and background jobs one way to run a use case.
+- **AWS.** `Upload` in `@aws-sdk/lib-storage` hides the steps of a multipart upload.
+- **React.** A `useCheckout()` hook can give components one way to place an order while it coordinates stores and API calls.
+
+### What I Got Wrong the First Time
+
+- **Saving an undo too early.** If you schedule a release before reserving a pen, a failed reservation could turn zero pens into one.
+- **Reporting the wrong step.** Set `failedStep` before the call that might throw. Otherwise a shipping error could be reported as a payment error.
+- **Treating every failure alike.** Invalid input throws. A required step that fails returns `{ ok: false, failedStep, error }`. Notification has its own `try/catch` because email is optional.
+
+### Interview Questions & Answers
+
+**1. Facade or [Adapter](#9-adapter-pattern)?** A facade makes a workflow easier to call. An adapter makes an existing API fit a contract. You can use both. An order facade could call a payment adapter that converts rupees to paise.
+
+**2. Facade or Mediator?** A facade lets the client call several services in one step. Inventory never has to call the facade. A mediator lets peers talk through it, like participants sending messages through a chat room.
+
+**3. Does a facade violate [SRP](../SOLID/NOTES.md#1-single-responsibility-principle-srp)?** Placing an order is one job. Keep pricing, stock checks and email formatting in their own services. A facade that takes over all these jobs can grow into a *god object*.
+
+**4. Can callers still use a subsystem directly?** Yes. An inventory screen can call `available()` without placing an order. The facade itself does not restrict access.
+
+**5. Is the order all-or-nothing?** Only if the recovery steps work. This exercise assumes they do. A real refund can fail. Record the pending refund so it survives a crash, make retries safe and flag unresolved failures.
+
+**6. How would you test it?** Make shipping throw and record the calls. Expect `reserve → charge → ship → refund → release` with no notification. Then make only notification throw. Expect success, one less item in stock and no refund.
+
+> **Remember** — The caller knows what it wants. The facade knows the sequence. Each service knows its own job.
+
+---
+
+## 11. Template Method Pattern
+
+### Core idea
+
+**Template Method puts the order of steps in a base class.** Subclasses fill in the steps that change. The method that calls the steps in order is the *template method*.
+
+**Analogy.** Tea and coffee both need hot water. You brew them differently, pour the drink, then add any extras. The recipe has the same order even when the drink changes.
+
+### How it works
+
+**What breaks when each drink has its own copy of the recipe?** If every drink now needs a clean cup before pouring, you have to find and update every copy. With one shared `make()` method you add the step once.
+
+```text
+HotDrink.make()         Tea                 Coffee
+      │
+      ├─ Boil water     Boil water          Boil water
+      ├─ brew()         Steep tea           Drip coffee
+      ├─ Pour           Pour                Pour
+      └─ addExtras()    Do nothing          Add milk
+```
+
+| Part | Who writes it? | Example |
+| --- | --- | --- |
+| Template method | The base class sets the order. | `make()` |
+| Shared step | The base class does the same work for everyone. | Boil water and pour |
+| Abstract step | Each concrete subclass must supply it. | `brew()` |
+| Hook | The base class gives a default. A subclass may replace it. | `addExtras()` |
+
+The same idea appears in [Inheritance.ts](../OOPS/Inheritance.ts). `Employee.calculateMonthlyPay()` adds base pay and extra pay. A developer supplies an allowance. A manager supplies a bonus. The base class still checks the total.
+
+### TypeScript example
+
+<details>
+<summary>Follow new Coffee().make() from the base class into Coffee</summary>
+
+```ts
+abstract class HotDrink {
+  make(): void {
+    console.log("Boil water");
+    this.brew();
+    console.log("Pour");
+    this.addExtras();
+  }
+
+  protected abstract brew(): void;
+  protected addExtras(): void {} // Optional hook
+}
+
+class Tea extends HotDrink {
+  protected brew() { console.log("Steep tea"); }
+}
+
+class Coffee extends HotDrink {
+  protected brew() { console.log("Drip coffee"); }
+  protected override addExtras() { console.log("Add milk"); }
+}
+
+new Coffee().make();
+```
+
+The caller runs `make()` once. Inside it, `this` is the coffee object, so `this.brew()` calls `Coffee.brew()`. Tea inherits the empty hook and stops after pouring.
+
+</details>
+
+### Design choices
+
+Use Template Method when the sequence is stable and several versions repeat it. A file importer might always open, read, process and close a file, while each format needs its own reader.
+
+**Practice question.** [User Import Pipeline](./TemplateMethod.ts) is an exercise prompt only. Which steps should CSV and JSON share?
+
+```text
+importUsers(raw)
+  ├─ Parse once                 CSV reads rows, JSON reads an array
+  ├─ For each record
+  │    ├─ Validate and trim     Shared rule
+  │    ├─ Transform             JSON lowercases the email
+  │    ├─ Check for duplicates  Compare the transformed email
+  │    └─ Save                  Remember the email only on success
+  └─ afterImport(report)        CSV prints the saved count
+```
+
+If a new format must reorder the whole process, reconsider the base class. If only the parser changes at runtime, pass it in as a [Strategy](#1-strategy-pattern). A function that accepts callbacks can also keep the order fixed without a class hierarchy.
+
+#### TypeScript, Node and React notes
+
+- **TypeScript.** `protected` keeps the individual steps out of the caller's public API. TypeScript has no `final` keyword for methods. Document which method must keep its order and test the sequence.
+- **Node.** A `Transform` stream controls when it calls your `_transform()` and optional `_flush()` methods.
+- **React.** A component can decide where a caller's `renderItem` function runs. This uses a callback to customise one step.
+
+### What I Got Wrong the First Time
+
+- **Checking duplicates too early.** JSON records with `A@X.COM` and `a@x.com` become the same address after transformation. Compare them then.
+- **Remembering a failed save.** If the first save fails, the next copy of that email must still get a chance. Two attempts can give one failure and one success.
+- **Confusing a bad file with a bad row.** An invalid header stops the import before any save or final hook. A bad row counts as skipped and the import continues.
+
+### Interview Questions & Answers
+
+**1. Template Method or Strategy?** Template Method uses inheritance. The base class decides when to call each step. Strategy uses composition. The caller can give the importer a different parser without creating a subclass.
+
+**2. Abstract step or hook?** An abstract step has no implementation yet. A hook already works, even if the default is to do nothing.
+
+**3. What is the Hollywood principle?** “Don’t call us, we’ll call you.” The importer calls the subclass's `parse()` when it needs records. The subclass supplies the code and the base controls when it runs. This is inversion of control.
+
+**4. What can go wrong?** A change to the base class can break subclasses that depend on its order. This is the fragile base class problem. If a subclass skips promised validation, it also breaks [LSP](../SOLID/NOTES.md#3-liskov-substitution-principle-lsp). Many special cases or deep inheritance are signs to consider composition.
+
+**5. Where would you use it?** Import pipelines, framework lifecycle methods and a test runner that runs setup, the test and cleanup in a fixed order.
+
+> **Remember** — The base class decides **when**. Subclasses decide **how** for selected steps.

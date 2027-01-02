@@ -12,12 +12,19 @@ Use one food order to remember all five principles. Each question points to a di
 | [Interface Segregation Principle (ISP)](#4-interface-segregation-principle-isp) | What does this caller need? | A tracking screen only needs to read delivery status. | [InterfaceSegregationPrinciple.ts](./InterfaceSegregationPrinciple.ts) |
 | [Dependency Inversion Principle (DIP)](#5-dependency-inversion-principle-dip) | Who defines the contract? | Checkout defines what charging means. An adapter calls the payment provider. | [DependencyInversionPrinciple.ts](./DependencyInversionPrinciple.ts) |
 
-**Two questions about a read-only cache**
+## How to spot a SOLID problem
 
-- Why does a cache have to provide `save()` at all? An interface that forces it to offer writes is too broad (**ISP**).
-- What happens when a caller tries to save? If the contract promises success and the cache always throws, the cache breaks that promise (**LSP**).
+Start with what went wrong. The same class can have more than one problem.
 
-For a quick review, start with the question in each section. Try to name the smallest change that would fix the problem.
+| Symptom in a code review | Principle | First change to try |
+| --- | --- | --- |
+| Changing an email template can break password validation. | SRP | Move the wording into its own template. |
+| Adding PDF means editing every place that exports a report. | OCP | Let the report service look up an exporter by format. |
+| Replacing a file store silently changes saved text. | LSP | Run the same read and write checks on both stores. |
+| A profile screen needs a fake delete method just to display a name. | ISP | Ask for a lookup interface. |
+| A reminder test has to wait three days. | DIP | Give the reminder service a clock it can ask for the time. |
+
+**Why can the same cache break both ISP and LSP?** A read-only cache is forced to offer `save()` because the interface is too wide (**ISP**). A caller relies on that promise, but the cache always throws (**LSP**). A read-only contract lets the cache do exactly what it supports.
 
 ---
 
@@ -25,17 +32,17 @@ For a quick review, start with the question in each section. Try to name the sma
 
 ### Core idea
 
-**SRP means a class should have one reason to change.** Keep decisions together when they change for the same business reason.
+**SRP means a class should have one reason to change.** Ask who owns the rule. Marketing can rewrite a welcome email without changing the rules for passwords.
 
 **Analogy.** In a restaurant the chef owns the recipe, the cashier owns the bill and the waiter coordinates the order. Changing the recipe leaves the billing rules alone.
 
 ### How it works
 
-**Marketing wants to change the welcome email. Which file or class should you edit?** Only the email template. If you also need to touch password validation or database storage, those jobs are too closely tied together.
+**Can registration do several things and still follow SRP?** Yes. The service owns the order of the steps. Each step can have a separate owner.
 
 #### Follow a registration
 
-In [SingleResponsibility.ts](./SingleResponsibility.ts), `RegistrationService` decides **when** to perform each step. Each collaborator knows **how** to do its part.
+Follow `RegistrationService.register()` in [SingleResponsibility.ts](./SingleResponsibility.ts).
 
 ```text
 RegistrationService
@@ -56,7 +63,15 @@ RegistrationService
 | Switch delivery providers | Email sender |
 | Decide whether a failed email cancels registration | Registration workflow |
 
-**Why this order?** A broken template fails before saving. After saving, a failed email should be reported without making a retry look like a fresh registration. The audit step should still run.
+**Which failures should stop registration?**
+
+| Failure | What happens |
+| --- | --- |
+| The template cannot build the email | Stop before saving. There is no new account. |
+| The repository rejects a duplicate email | Skip both the welcome email and the audit entry. |
+| Sending the email fails after saving | Keep the account, report the error and still try the audit. |
+
+The service uses `Promise.allSettled()` so it can check the email and audit results independently. Retrying the entire registration could create a duplicate.
 
 ### TypeScript example
 
@@ -107,7 +122,7 @@ Only payroll changes. That is a reason to keep the two calculations separate.
 
 An **actor** is the group that owns a rule, such as Finance or Operations. Ask “Who would request this change?” and “What else could it accidentally break?”
 
-| Warning sign | What to try |
+| What you see | What to try |
 | --- | --- |
 | A payroll calculation needs a database connection | Separate the calculation from storage |
 | A wording change requires edits in several files | Keep related wording together. Scattered edits are called *shotgun surgery*. |
@@ -124,13 +139,13 @@ In React, a component might render a list while a separate hook fetches the data
 
 ### Interview Questions & Answers
 
-**1. Does SRP mean one method per class?** A wallet can credit, debit and show its balance. All three serve the same balance rules.
+**1. Does SRP mean one method per class?** No. A wallet can credit, debit and show its balance. All three serve the same balance rules.
 
-**2. How would you split registration, and where does the duplicate check go?** Let the service coordinate validation, hashing, storage and notifications. The repository must enforce uniqueness during the write. Two requests can both pass a separate lookup before either saves. A shared database can enforce a unique constraint.
+**2. Who prevents duplicate accounts?** The repository enforces uniqueness when saving. Two requests can both check an address, see it is free and then try to save it. A unique database constraint can stop the second write.
 
 **3. When should you stop splitting?** When the pieces always change together and separation adds only forwarding. A plain function is often enough for one small policy.
 
-**4. How do cohesion and coupling relate?** Cohesion measures how closely a unit's responsibilities belong together. Coupling measures its dependence on other units. Aim for changes that stay local.
+**4. What are cohesion and coupling?** High cohesion means the methods belong together, like credit and debit in a wallet. Low coupling means changing the email template leaves the wallet alone.
 
 **5. How does this apply in NestJS?** A controller that reads HTTP requests, calculates discounts and runs SQL changes for three separate reasons. Keep HTTP in the controller, pricing in a service and storage in a repository.
 
@@ -144,7 +159,7 @@ In React, a component might render a list while a separate hook fetches the data
 
 ### Core idea
 
-**OCP means open for extension and closed for modification.** You should be able to add a new variation while keeping the code that uses it stable.
+**Open for extension** means you can add another exporter. **Closed for modification** means the report service already knows how to use it.
 
 **Analogy.** A new appliance comes with a plug that fits the existing socket. The electrician can leave the wall wiring alone.
 
@@ -168,7 +183,7 @@ Client → AuditedReportService → ReportService → registry.get(format)
              └─ record the format and row count after success
 ```
 
-**Where does the new registration go?** In the **composition root**, the place where the application creates and connects objects. It might just be a few lines in `main()`. Adding an entry there leaves the report service unchanged.
+**Where does a new format go?** At startup, call `service.addExportFormat("markdown", new MarkdownExporter())`. This setup code is the **composition root**, the place where the app creates and connects its objects. The service still calls `export()` the same way.
 
 ### TypeScript example
 
@@ -206,7 +221,7 @@ class LoggedPayment implements PaymentMethod {
 - **Registry** maps an input key to an implementation. Use a `Map` for dynamic registration or a `Record` for a known set of keys.
 - **Decorator** wraps an existing operation to add work before or after it.
 
-**What stays stable?** Here the service can handle new formats. A change to the shape of a row might still affect every exporter. Choosing which change to prepare for is called **strategic closure**.
+**What should stay stable?** Pick the change you expect. Here we expect new formats, so adding Markdown is easy. Changing the data in every row could still affect every exporter. This choice of what to protect is called **strategic closure**.
 
 ```text
 Repeated branching                 One place to select
@@ -219,7 +234,10 @@ Scheduler  ── if CSV / JSON        Scheduler  ──▶      │
 
 **Warning signs.** Repeated type checks, a growing list of boolean flags, or a new format that requires edits to every caller. One small switch in the composition root may be enough.
 
-**Fixed or open list?** For a fixed list, `satisfies Record<Format, Exporter>` lets the compiler flag a missing format. If plugins can add formats while the app runs, use a registry and decide what happens for duplicate or unknown names.
+**How should I store the formats?**
+
+- **Known at compile time.** Use `satisfies Record<Format, Exporter>` so TypeScript flags a missing format.
+- **Added while the program runs.** Use a registry. The example trims names, ignores case and rejects duplicates. Asking for an unknown format throws `UnsupportedFormatError`.
 
 See [Strategy](../design-patterns/NOTES.md#1-strategy-pattern) for replacing an algorithm and [Decorator](../design-patterns/NOTES.md#2-decorator-pattern) for adding behaviour around it.
 
@@ -251,7 +269,7 @@ See [Strategy](../design-patterns/NOTES.md#1-strategy-pattern) for replacing an 
 
 ### Core idea
 
-**LSP means a replacement must keep the promises of the original type.** A caller should still get the behaviour it was promised after the swap.
+**LSP means a replacement must keep the original promises.** If the caller has to handle a surprise after swapping implementations, check which promise changed.
 
 **Analogy.** A replacement printer accepts every job but silently drops the last page. The buttons still work, yet the printer fails its most important promise.
 
@@ -281,7 +299,15 @@ WriteOnlyFileStore ──▶ valid destination
 MemoryFileStore    ──▶ either role
 ```
 
-**Why is a quota allowed in Phase 2?** The revised contract guarantees space for two files. Later writes may fail with `StorageWriteError`. A failed write must leave existing data unchanged. The caller can now plan for a full store.
+**Why does the same quota pass in Phase 2?** The promise changed.
+
+```text
+Phase 1   All valid writes must work. A fourth write that fails breaks the promise.
+Phase 2   Two files must fit. A later write may throw StorageWriteError.
+          If a write fails, every earlier file must still be intact.
+```
+
+Also check that overwriting a file keeps its place in the list. A store that sorts filenames changes what callers see, even if it never loses a file.
 
 A backup can still stop after copying two files. If the caller needs all files copied together or none at all, that is a stronger promise.
 
@@ -307,11 +333,11 @@ function checkExactWrite(store: { write(name: string, text: string): void; read(
 
 | Check | Ask yourself |
 | --- | --- |
-| Preconditions | Does it accept every input the original accepted? |
-| Postconditions | On success, does it deliver every promised result? |
-| Invariants | Do the rules that must always hold still hold? |
+| Preconditions (before the call) | Does it accept every input the original accepted? |
+| Postconditions (after the call) | On success, does it deliver every promised result? |
+| Invariants | Can a failed write damage an existing file? |
 | Errors | Can the caller handle every new failure under the existing contract? |
-| History | Can new operations change something the caller expects to stay fixed? |
+| History | Can a new operation change a value the caller expects to stay fixed? |
 
 A common warning sign is a caller that checks `instanceof ReadOnlyFileStore` before writing. Split the capabilities with [ISP](#4-interface-segregation-principle-isp) or change the contract explicitly. A silent no-op can break a promise just as easily as an unexpected exception.
 
@@ -324,11 +350,11 @@ Imagine a pet clinic that accepts every dog and returns a treatment record.
 | Input, **contravariance** | Accept any animal, including every dog | Accept only puppies |
 | Output, **covariance** | Return a detailed treatment record with all promised fields | Return a summary with required fields missing |
 
-**Memory aid.** Accept at least as much and guarantee at least as much.
+**Memory aid.** A replacement may accept more inputs or give a stronger guarantee. It must never demand more from the caller or promise less.
 
 **Where can TypeScript miss a mistake?**
 
-- A method that accepts only puppies can sometimes pass a type check for a method that should accept all dogs. This checking rule is called **bivariance**. Under `strictFunctionTypes`, a function property such as `treat: (dog: Dog) => RecordOfCare` checks inputs more strictly.
+- TypeScript sometimes accepts a method that only treats puppies where a method for all dogs is required. This is called **bivariance**. With `strictFunctionTypes`, a function property such as `treat: (dog: Dog) => RecordOfCare` catches that mistake.
 - Giving someone your `Dog[]` as an `Animal[]` lets them add a cat. If they only need to look at the animals, accept a read-only array.
 
 ### What I Got Wrong the First Time
@@ -359,13 +385,13 @@ Imagine a pet clinic that accepts every dog and returns a treatment record.
 
 ### Core idea
 
-**ISP means a caller should depend only on the operations it needs.** Start with what the caller actually does.
+**ISP means a caller should depend only on the operations it uses.** A screen that shows a profile needs to find a user. It has no reason to ask for a delete operation.
 
 **Analogy.** A hotel guest needs a key to one room. Housekeeping needs access to several rooms. Reception can issue keys. One hotel supports several roles.
 
 ### How it works
 
-**Why should a profile screen care whether a cache can delete users?** It only needs to look up one user. If the screen asks for `UserLookup`, either a cache or a full repository can provide the result.
+**Can a cache and a full repository serve the same screen?** Yes. Both have `findById()`. The screen can ask for `UserLookup` and use either one.
 
 #### Start with the clients in [InterfaceSegregationPrinciple.ts](./InterfaceSegregationPrinciple.ts)
 
@@ -387,7 +413,7 @@ registerUser ───────▶ UserWriter   ◀──── Repository
 removeUser ─────────▶ UserDeleter  ◀──── Repository
 ```
 
-`registerIfNew` needs two operations. The `&` in `UserLookup & UserWriter` means one object must provide both.
+`registerIfNew` needs both `findById()` and `save()`. The `&` in `UserLookup & UserWriter` means one object must provide both. The repository qualifies. The cache can read but cannot save.
 
 ### TypeScript example
 
@@ -413,7 +439,7 @@ The one-method fake is a useful test of the design. If testing a profile screen 
 
 ### Design choices
 
-**Start with a caller.** List its calls, group operations used together and name that role. Let a concrete class implement multiple roles. Combine them at the point of use if one workflow needs several.
+**How small should a contract be?** Look at the methods a caller uses together. For `showProfile`, one lookup is enough. The contract also says what a missing user means. `findById()` returns `undefined`, so the screen can show a fallback.
 
 | Problem with a wide interface | Consequence |
 | --- | --- |
@@ -425,7 +451,7 @@ For a small in-memory exercise, `findAll().length` is fine. If counting users be
 
 **When should you stop splitting?** If every client uses the same three methods together, keep them in one interface. Splitting them creates extra types without simplifying any caller.
 
-A narrow TypeScript interface describes what a caller needs. The service must still check who has permission to perform the operation.
+**Is a narrow interface an access control rule?** No. It tells TypeScript what the caller needs. The service must still check who is allowed to delete a user.
 
 ### What I Got Wrong the First Time
 
@@ -455,7 +481,7 @@ A narrow TypeScript interface describes what a caller needs. The service must st
 
 ### Core idea
 
-**DIP means business rules define the operations they need, and outside services implement those operations.** Both sides depend on the same contract.
+**DIP lets business code define what it needs from outside services.** The reminder service needs the current time. A real clock and a test clock can both supply it. Both follow the same contract.
 
 **Analogy.** A lamp expects power through a socket. A battery inverter or the grid can supply it. The lamp works with either source.
 
@@ -512,7 +538,7 @@ This small example uses milliseconds. The runnable notifier takes `Date` objects
 
 ### Design choices
 
-**What is inverted?** When a notifier creates an `EmailSender` directly, it depends on that provider. Let the notifier define `send(to, body)` instead. Each provider then needs an **adapter**, a class that translates the call into the provider’s API.
+**What is inverted?** If the notifier creates an `EmailSender`, the business rule depends on a particular email provider. Reverse that dependency. Let the notifier define `send(to, body)` and ask providers to support it. If a provider already matches, use it directly. Otherwise an [Adapter](../design-patterns/NOTES.md#9-adapter-pattern) translates the call.
 
 ```text
 Source dependencies
@@ -522,7 +548,7 @@ Runtime call
   Notifier ── send(to, body) ──▶ EmailSender
 ```
 
-Read the top line as “who needs to know about which type?” Read the bottom line as “who calls whom when the program runs?” The adapter knows the contract. The notifier can run without importing the adapter.
+The top line shows which types the code depends on. The bottom line shows who calls whom. The notifier still starts delivery, even though it no longer needs to import a specific sender.
 
 #### DIP, DI and IoC
 
@@ -533,7 +559,18 @@ Read the top line as “who needs to know about which type?” Read the bottom l
 | Inversion of control (IoC) | Who controls an operation or its setup? | A framework constructs the notifier |
 | Service locator | Where does the object find a dependency? | It calls a global container itself |
 
-**Why DI alone is not enough.** Passing an email provider’s client into a constructor is injection. If the notifier must still build that provider’s request, switching providers still changes the notifier. Put that translation in the adapter.
+**Can I use DI and still break DIP?** Yes. Handing the notifier a vendor SDK is injection. If the notifier still builds vendor-specific requests, a new provider means editing the business code. Passing a `NotificationSender` keeps those details outside.
+
+**What does the sender promise?**
+
+| Outcome | What the caller knows |
+| --- | --- |
+| Success | The provider accepted the message. Delivery may happen later. |
+| `invalid-recipient` | Correct the address before trying again. |
+| `unavailable` | A later attempt may work. |
+| `timeout` | The message might already have gone out. Retrying could send it twice. |
+
+The sender handles its own timeout. Only the sender knows how to stop its underlying request. The notifier passes failures to its caller.
 
 - **Spot a hidden dependency.** Look for a real clock, random number, environment variable, singleton or network client created inside a business rule.
 - **Wire it once.** Put construction in a composition root such as `main()`. TypeScript's `import type` lets an adapter refer to an interface without adding a runtime import.
@@ -564,6 +601,6 @@ Read the top line as “who needs to know about which type?” Read the bottom l
 
 **8. How does this relate to hexagonal architecture?** A port is a contract at the boundary. An adapter connects that port to infrastructure such as SMTP.
 
-**9. Why worry about a dependency cycle?** If `Orders` needs `Users` and `Users` needs `Orders`, each becomes harder to initialise and test independently. Identify the shared rule or workflow. Move it to a separate unit, or introduce a narrow contract so source dependencies flow in one direction.
+**9. What if `Orders` needs `Users` and `Users` needs `Orders`?** Creating either one now requires the other. Move the shared workflow into a service that calls both, or give one side a smaller contract so it no longer imports the other class.
 
 > **Remember** — The notifier owns the decision. The clock and sender supply the details.

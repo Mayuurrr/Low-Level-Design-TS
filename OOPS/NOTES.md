@@ -12,9 +12,27 @@ Imagine ordering dinner in an app. Follow the same order through five design dec
 | [Polymorphism](#4-polymorphism) | What varies behind the same call? | Each coupon calculates its saving differently. | [Polymorphism.ts](./Polymorphism.ts) |
 | [Composition vs Inheritance](#5-composition-vs-inheritance) | Which parts can I combine? | A receipt uses a formatter and a delivery channel. | [Composition.ts](./Composition.ts) |
 
-**Picture a checkout screen.** Calling `pay(500)` is abstraction. Protecting the balance is encapsulation. Letting either a card or a wallet handle `pay` is polymorphism. Checkout *has a* payment method (composition). A savings account *is a* bank account (inheritance).
+## How to explain OOP in an interview
 
-A **caller** is the code asking for something. A **contract** tells it what it can ask for, what it will get back and what can go wrong.
+A **class** describes what an object stores and what it can do. An **object** is one instance. Two wallets can use the same `Wallet` class and still have different balances.
+
+Imagine checkout calls `wallet.pay(30)` on a wallet that holds 100 paise.
+
+```text
+Checkout ── pay(30) ──▶ Wallet
+                         ├─ State before payment   100 paise
+                         ├─ Behaviour              Check funds and record a debit
+                         └─ State after payment     70 paise
+```
+
+Checkout is the **caller**. The **contract** tells it what inputs are valid, what success means and what can fail. Use the same payment to explain the four pillars.
+
+- **Abstraction.** Checkout only needs to know how to call `pay`.
+- **Encapsulation.** The wallet checks the balance and records the debit together.
+- **Inheritance.** A specialised wallet can extend `Wallet` if it keeps the same payment promises.
+- **Polymorphism.** A card and a wallet can both handle `pay` in their own way.
+
+**Composition** connects the parts. Checkout holds a payment method and asks it to pay. It can use either a wallet or a card without inheriting from either one.
 
 ---
 
@@ -22,7 +40,7 @@ A **caller** is the code asking for something. A **contract** tells it what it c
 
 ### Core idea
 
-**Abstraction lets you ask for a result without knowing all the steps.** A caller needs to know what an operation does and what it promises.
+**Abstraction shows callers what they can do and hides how it works.** A shipping service can send a notification without knowing how to build an email.
 
 **Analogy.** You press 5 in a lift. The controller runs the motor and opens the doors. Replacing the motor leaves the buttons unchanged.
 
@@ -32,7 +50,7 @@ A **caller** is the code asking for something. A **contract** tells it what it c
 
 #### See it in [Abstraction.ts](./Abstraction.ts)
 
-The shipping service creates one notification. Each channel knows how to deliver it.
+The shipping service creates one message and asks each selected channel to send it.
 
 ```text
 notifyOrderShipped → channel.send(user, notification)
@@ -41,7 +59,9 @@ notifyOrderShipped → channel.send(user, notification)
                      └─ Push   → look up the device token
 ```
 
-**Quick test.** Add WhatsApp. If the shipping service now needs a WhatsApp-specific branch, ask which detail leaked through the contract.
+**What if SMS fails but email works?** `Promise.allSettled()` waits for all channels. The result lists email under `succeeded` and SMS under `failed` with the error. The caller can see which channel needs attention.
+
+**Quick test.** Add WhatsApp. If the shipping service needs a WhatsApp-specific branch, check which detail leaked through the contract.
 
 #### Abstraction vs encapsulation
 
@@ -85,16 +105,14 @@ function recordStart(logger: Logger) {
 
 | Situation | Pick |
 | --- | --- |
-| Pure contract, implementations share nothing | `interface` |
-| Implementations share real code or state | `abstract class` |
-| Need a runtime token (e.g. NestJS DI) | `abstract class` (or an `interface` plus an injection `Symbol`) |
-| Mixed capabilities across unrelated classes | `interface` (multiple `implements` allowed) |
+| Only the method signatures are shared | `interface` |
+| Several classes share code, fields or a constructor | `abstract class` |
+| A class needs several independent roles | Implement several interfaces. A class can extend only one base class. |
+| A framework needs an identifier at runtime | An abstract class or a symbol. Interfaces disappear when TypeScript compiles. |
 
-**How TypeScript checks this.** An object that has the required methods can satisfy an interface, even without writing `implements`. This is **structural typing**. Writing `implements` helps catch mistakes at the class declaration.
+**Does every sender need to write `implements`?** No. TypeScript accepts an object with the required members. This is **structural typing**. Writing `implements` tells the compiler to check the class at its declaration.
 
-**What exists at runtime?** An interface disappears when TypeScript runs as JavaScript. An abstract class remains. It can share a constructor, fields and methods. You cannot create it directly. Concrete subclasses must supply any missing abstract methods.
-
-A class can extend one class and implement several interfaces. A dependency injection container can use a class or a symbol to identify a dependency at runtime.
+**Can I create an abstract class directly?** TypeScript rejects `new` on an abstract class. Create a concrete subclass that fills in the missing methods. The base class still exists in JavaScript.
 
 ### What I Got Wrong the First Time
 
@@ -104,7 +122,7 @@ A class can extend one class and implement several interfaces. A dependency inje
 
 ### Interview Questions & Answers
 
-**1. What makes an abstraction leaky?** A caller needs a detail such as file rotation to use a supposedly generic logger.
+**1. What makes an abstraction leaky?** If every caller of `logger.info()` also has to check the file size and rotate logs, the logger has leaked a storage detail.
 
 **2. When is abstraction premature?** When the extra layer hides no meaningful complexity, variation or difficult dependency. Even one implementation can justify a boundary around a network call.
 
@@ -122,7 +140,7 @@ A class can extend one class and implement several interfaces. A dependency inje
 
 ### Core idea
 
-**Encapsulation keeps data and the rules for changing it together.** A rule that must hold after every operation is called an **invariant**.
+**Encapsulation keeps data and the rules for changing it together.** The wallet lets you pay or add money. It never lets you choose a new balance directly.
 
 **Analogy.** An ATM lets you withdraw money. You enter how much you want, and the bank decides whether the withdrawal is allowed.
 
@@ -148,7 +166,10 @@ Caller ◀── balance and a copy of the history
 | Try to pay 90 | 70 | Unchanged |
 | Try to top up 10 when the clock fails | 70 | Unchanged |
 
-[Encapsulation.ts](./Encapsulation.ts) prepares the timestamp before changing the balance. If the clock throws, the operation stops before any money moves. The two rules are **balance ≥ 0** and **balance = credits − debits**.
+[Encapsulation.ts](./Encapsulation.ts) prepares the timestamp before changing the balance. If the clock throws, the operation stops before any money moves. A rule that must stay true after each operation is an **invariant**. This wallet has two.
+
+- The balance never goes below zero.
+- The balance equals all credits minus all debits. Here that gives `100 − 30 = 70`, even after the two rejected operations.
 
 #### Three ways to break the rule
 
@@ -199,7 +220,14 @@ class Order {
 
 **Tell, Don't Ask.** Ask the wallet to pay. If each caller reads the balance, checks funds and writes a new balance, every caller has to get the same rule right. A getter is fine when the goal is simply to display the balance.
 
-**Why copy the history?** A new array prevents a caller from removing a transaction from the wallet. It can still contain references to the original dates. Copy each mutable date too. The same rule applies to mutable objects you receive and keep.
+**Why copy both the array and each date?** A caller could remove an entry from a shared array or change a shared timestamp with `setTime(0)`. Copying the array protects against only the first change.
+
+```text
+Shallow copy    New array ──▶ original transaction ──▶ original date
+Wallet snapshot New array ──▶ copied transaction   ──▶ copied date
+```
+
+Also copy mutable values you receive if callers could change them later.
 
 Copying n transactions takes O(n) time and space. For a long history, return one page at a time.
 
@@ -207,12 +235,12 @@ Copying n transactions takes O(n) time and space. For a long history, return one
 
 | Tool | What it does | Catch |
 | --- | --- | --- |
-| `private` | Blocks access at compile time only | Erased at runtime. `obj["field"]` and `as any` bypass it, and plain JS can read it |
-| `#field` (ES private) | Truly private at runtime | Only code in the declaring class can access that private name |
-| `protected` | Visible to subclasses | Widens the surface you must keep stable, so use it deliberately |
-| `readonly` | The reference can't be reassigned after construction | Shallow. `readonly items: string[]` still allows `items.push(...)` |
-| `ReadonlyArray<T>` / `readonly T[]` | Blocks mutating methods at the type level | Compile-time only, and the underlying array is still mutable if you returned the real one |
-| `Object.freeze` | Prevents changes to an object's own properties at runtime | Shallow. Nested objects may still change |
+| `private` | TypeScript checks access | Plain JavaScript can still read the field. |
+| `#field` | JavaScript enforces privacy at runtime | A subclass cannot directly access the parent's private name. |
+| `protected` | The class and its subclasses can use it | A change can affect every subclass. |
+| `readonly items: string[]` | Prevents assigning another array after construction | You can still call `items.push("tea")`. |
+| `ReadonlyArray<T>` or `readonly T[]` | TypeScript blocks changes through this reference | Another reference can still change the same array. |
+| `Object.freeze` | Locks the object's own properties at runtime | Nested objects can still change. |
 
 ### What I Got Wrong the First Time
 
@@ -247,7 +275,12 @@ Copying n transactions takes O(n) time and space. For a long history, return one
 
 ### How it works
 
-**How does payroll calculate different salaries with one call?** Suppose both employees earn ₹50,000. A developer gets a ₹2,000 allowance. A manager gets ₹1,000 for each of three reports. Payroll calls `calculateMonthlyPay()` for both and gets ₹52,000 and ₹53,000.
+**How can payroll use the same method for two salaries?** Call `calculateMonthlyPay()` on both employees. The example below shows rupees for readability. The code stores paise.
+
+| Employee | Base pay | Extra pay | Total |
+| --- | ---: | ---: | ---: |
+| Developer | ₹50,000 | ₹2,000 allowance | ₹52,000 |
+| Manager | ₹50,000 | 3 direct reports × ₹1,000 | ₹53,000 |
 
 #### Trace [Inheritance.ts](./Inheritance.ts)
 
@@ -259,7 +292,7 @@ employee.describe()
                                            └─ Manager   → reports × bonus
 ```
 
-The base class owns validation and addition. Each subclass overrides one small **hook**, the step that varies. This is **Template Method**. Here `Employee` is concrete because a base-salary-only employee has a complete pay rule.
+The parent adds and checks the total. Each child can override `calculateAdditionalPay()`. This optional step is a **hook** in the [Template Method](../design-patterns/NOTES.md#11-template-method-pattern) pattern. An ordinary `Employee` uses the default of zero extra pay.
 
 ```text
                      Employee
@@ -319,8 +352,7 @@ new SalesReport()
 - `super.method()` calls the parent's implementation. `this.method()` can reach an override.
 - `protected` lets subclasses use a member. Keep data private when a small hook will do.
 - `override` catches a renamed base method. TypeScript still lets a subclass override the public template method. A hook expresses the design, but cannot enforce a final method.
-- A class with private or protected members has extra compatibility rules. Matching its public shape alone may be insufficient.
-
+- If a type requires a private or protected member, that member must come from the same class declaration. Copying its name in an unrelated class is insufficient.
 - Several children can share one parent (hierarchical inheritance). A child can also have a child (multilevel inheritance). Keep the chain short so readers can find the method that runs.
 - JavaScript looks up shared methods through the prototype chain. `instanceof` checks for a constructor's prototype in that chain. Implementing a TypeScript interface creates no runtime link.
 
@@ -328,7 +360,7 @@ new SalesReport()
 
 A stack promises access through its top. Extending `Array` gives callers `splice`, `sort` and `reverse`. A stack can [hold an array instead](#5-composition-vs-inheritance).
 
-A second trap is the **fragile base class**. If your override depends on which methods the parent calls internally, a parent refactor can silently change your result. See the counting example below.
+A second trap is the **fragile base class**. If your override depends on which methods the parent calls internally, a parent refactor can silently change your result. See the [counting example in Composition](#5-composition-vs-inheritance).
 
 ### What I Got Wrong the First Time
 
@@ -360,9 +392,9 @@ A second trap is the **fragile base class**. If your override depends on which m
 
 ### Core idea
 
-**Polymorphism means the same call can run different behaviour depending on the object.** The caller only needs the shared operation.
+**Polymorphism means different objects can answer the same call in different ways.** Checkout asks every coupon for its saving. The coupon supplies the formula.
 
-**Analogy.** A cashier asks each coupon how much it saves. Each coupon knows its own formula. The cashier compares the answers.
+**Analogy.** Press Play on a music player and you hear a song. Press Play on a video player and you see a film. Same request, different behaviour.
 
 ### How it works
 
@@ -441,7 +473,12 @@ Add a triangle to `Shape`. The assignment to `never` now fails until you handle 
 
 ### Design choices
 
-**What will you add next?** If marketing keeps adding coupons, give each coupon its own calculation. If a drawing app has a fixed set of shapes but keeps adding operations like area and perimeter, a union and one function per operation can be simpler. This trade-off is called the **expression problem**.
+**What will you add next?** This trade-off is known as the **expression problem**.
+
+| Design | Easy change | More work |
+| --- | --- | --- |
+| Each coupon implements a discount method | Add a new coupon | Add a required method to every coupon |
+| One function switches over a fixed set of shapes | Add a perimeter function | Add a triangle and update every shape function |
 
 #### TypeScript terms
 
@@ -452,9 +489,9 @@ Add a triangle to `Shape`. The assignment to `never` now fails until you handle 
 | Overloading | Several call signatures describe one implementation | A search accepts an ID or a name |
 | Structural typing | An object qualifies by having the required members | A plain object with `saving()` can be a rule |
 
-**Watch the receiver.** Passing a method as a callback can lose its `this`. Pass `() => rule.calculateDiscountInPaise(cart)` when the method depends on its receiver.
+**Why can a callback lose `this`?** In `rule.calculateDiscountInPaise(cart)`, the object before the dot is `this`. Passing the method alone loses that connection. Pass `() => rule.calculateDiscountInPaise(cart)` to keep it.
 
-**Optional capabilities.** If only some channels support attachments, define a separate `AttachmentSupport` interface. Require that type when attachments are mandatory. When optional, a type guard can check that `sendWithAttachments` exists and is a function. The caller can then use the capability without naming a provider.
+**What if only some objects support an extra method?** Give channels that can send attachments a separate `AttachmentSupport` interface. If the feature is optional, check that `sendWithAttachments` is a function before calling it. This check is a *type guard*.
 
 ### What I Got Wrong the First Time
 
@@ -484,7 +521,7 @@ Add a triangle to `Shape`. The assignment to `never` now fails until you handle 
 
 ### Core idea
 
-**Composition builds an object from smaller parts.** A logger *has a* formatter. Inheritance describes a different relationship. A developer *is an* employee.
+**Composition means giving an object parts it can use.** A logger *has a* formatter. Inheritance means specialising a type. A developer *is an* employee.
 
 **Analogy.** A camera has a lens and a memory card. You can change how you capture a photo without changing where you store it.
 
@@ -566,11 +603,13 @@ console.log(c.count);  // 6, not 3: addAll counted once, then add() counted agai
 | Composition in UML | An order owns its line items | A line item belongs to one order at a time and shares its lifetime |
 | Inheritance | A developer is an employee | The developer must keep the employee contract |
 
-**Coupling.** A subclass can depend on its parent's internal calls. A composed object can work through a small public contract. This is why composition is often described as black-box reuse.
+**Does “has a” always mean ownership?** In everyday code, composition includes using a shared formatter. In a UML diagram, composition has a stricter meaning. The owner controls the lifetime of its parts.
+
+**Why is this called black-box reuse?** The logger calls `format()` and can ignore how the formatter works. A subclass can be more tightly coupled to the internal calls of its parent.
 
 **Law of Demeter.** A call like `logger.getDestination().getStream().write(...)` makes the caller depend on the whole chain. Prefer `logger.log(...)` when the logger owns the operation.
 
-**Cost.** Every collaborator adds wiring. If most constructor arguments always change together, group the related work. If they serve unrelated policies, check [SRP](../SOLID/NOTES.md#1-single-responsibility-principle-srp). TypeScript mixins can combine class behaviours, but delegation is usually easier to trace.
+**Cost.** More parts mean more objects to connect. Group parts that always change together. If a class handles unrelated rules, check [SRP](../SOLID/NOTES.md#1-single-responsibility-principle-srp). TypeScript mixins can also combine behaviours, but following a call to a helper is usually easier.
 
 ### What I Got Wrong the First Time
 
